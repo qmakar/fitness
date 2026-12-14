@@ -673,9 +673,15 @@ function nextWorkout() {
 }
 function workoutSets(w, skip) { return w.exIds.filter((id) => EX(id) && !(skip && skip.has(id))).reduce((a, id) => a + (num(EX(id).sets) || 3), 0); }
 function workoutMinutes(w) {
+  // 1) по твоим записанным тренировкам этой программы
   const ds = S.sessions.filter((s) => s.workoutId === w.id && s.duration).map((s) => s.duration).slice(-5);
-  if (ds.length) return Math.round(ds.reduce((a, b) => a + b, 0) / ds.length);
-  return Math.max(15, Math.round((workoutSets(w) * 2.7) / 5) * 5);
+  if (ds.length) return Math.round(ds.reduce((a, b) => a + b, 0) / ds.length / 5) * 5;
+  // 2) по дневнику: сколько обычно длится тренировка, с поправкой на число подходов в этой
+  const today = todayISO();
+  const mins = Object.keys(S.diary).filter((d) => dayNum(d) >= dayNum(today) - 120).map((d) => num(S.diary[d].trainMin)).filter((v) => v > 0);
+  const base = mins.length ? mins.reduce((a, b) => a + b, 0) / mins.length : num(S.goals.trainMin) || 90;
+  const avgSets = S.workouts.length ? S.workouts.reduce((a, x) => a + workoutSets(x), 0) / S.workouts.length : workoutSets(w);
+  return Math.max(20, Math.round((base * (avgSets ? workoutSets(w) / avgSets : 1)) / 5) * 5);
 }
 TABS.train = () => {
   const today = new Date();
@@ -1236,7 +1242,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 
 /* ================= actions ================= */
 const ACT = {};
