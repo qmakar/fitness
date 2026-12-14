@@ -984,7 +984,7 @@ function diaryFormHTML(iso) {
   <div class="saved" id="saved-${iso}">✓ Сохраняется само — Enter нажимать не нужно</div>`;
 }
 const DCHIP = { weight: ['⚖️', 1, ''], kcal: ['🔥', 0, ''], protein: ['💪', 0, ' г'], sleep: ['😴', 1, ' ч'], steps: ['👟', 0, ''] };
-function dayRowHTML(iso, gc) {
+function dayRowHTML(iso, gc, sel) {
   const d = S.diary[iso];
   const tr = trainedOn(iso);
   const chips = d ? Object.entries(DCHIP).filter(([k]) => num(d[k]) != null).map(([k, [ic, dec, u]]) => {
@@ -993,7 +993,7 @@ function dayRowHTML(iso, gc) {
     return `<span class="dchip ${gr.c}">${ic} ${v}${u}</span>`;
   }).join('') : '';
   const today = iso === todayISO();
-  return `<div class="li day ${d ? '' : 'empty-day'}" data-act="day-edit" data-d="${iso}"><div class="grow">
+  return `<div class="li day ${d ? '' : 'empty-day'} ${iso === sel ? 'sel' : ''}" data-act="day-edit" data-d="${iso}"><div class="grow">
     <div class="t">${esc(fmtDate(iso, true))}${today ? ' <span class="chip accent">сегодня</span>' : ''}${tr ? ' <span class="chip">🏋️ трен.</span>' : ''}</div>
     <div class="dchips">${chips || '<span class="faint small">Нет записи — нажми, чтобы заполнить</span>'}</div>${d && d.notes ? `<div class="s">📝 ${esc(d.notes)}</div>` : ''}</div><span class="chev">›</span></div>`;
 }
@@ -1002,11 +1002,21 @@ TABS.diary = () => {
   const gc = goalsCalc();
   const a7 = avg7(today) ?? avg7(addDays(today, -1));
   let h = miniHero('Вес, среднее за 7 дней', '', a7 != null ? `${fmt(a7, 1)}<small>кг</small>` : '—', gc.kcal ? `Цель на день: ${fmtInt(trainedOn(today) ? gc.kcalTrain : gc.kcalRest)} ккал · белок ${fmtInt(gc.protein)} г` : 'Заполни «Цели», чтобы видеть норму калорий', ['abs', 'obliques', 'chest'], 'front');
-  h += `<div class="card"><div class="row between" style="margin-bottom:10px"><div style="font-weight:750;font-size:19px">Сегодня, ${esc(fmtDate(today, true))}</div></div>${diaryFormHTML(today)}</div>
+  const day = UI.diaryDate && UI.diaryDate <= today ? UI.diaryDate : today;
+  const isToday = day === today;
+  h += `<div class="card" id="day-card"><div class="row between" style="margin-bottom:12px;gap:8px">
+      <button class="icon-btn boxed" data-act="dday" data-n="-1" aria-label="Предыдущий день">‹</button>
+      <label class="grow" style="position:relative;text-align:center;cursor:pointer"><div style="font-weight:750;font-size:19px">${isToday ? 'Сегодня' : esc(fmtDate(day, true))}</div>
+        <div class="small muted">${isToday ? esc(fmtDate(day, true)) : esc(daysAgoText(day))} · сменить дату ▾</div>
+        <input type="date" data-bind="diary-pick" value="${day}" max="${today}" style="position:absolute;inset:0;opacity:0"></label>
+      <button class="icon-btn boxed" data-act="dday" data-n="1" aria-label="Следующий день" ${isToday ? 'disabled' : ''}>›</button></div>
+    ${diaryFormHTML(day)}
+    ${isToday ? '' : '<button class="btn sm block" style="margin-top:10px" data-act="dday-today">← Вернуться к сегодня</button>'}
+    <div class="tiny faint" style="margin-top:8px">Пропущенный день не пропадает: листай стрелками ‹ › или нажми на любой день в списке ниже и заполни его когда угодно.</div></div>
   <div class="legend-g"><span class="dchip good">в цели</span><span class="dchip warn">почти</span><span class="dchip bad">мимо цели</span><span class="faint">цели — во вкладке «Цели»</span></div>`;
   const n = UI.diaryDays || 30;
   h += `<div class="section-title">По дням</div><div class="card tight">`;
-  for (let i = 1; i <= n; i++) h += dayRowHTML(addDays(today, -i), gc);
+  for (let i = 0; i < n; i++) h += dayRowHTML(addDays(today, -i), gc, day);
   h += `</div><button class="btn block ghost" data-act="diary-more">Показать ещё 30 дней</button>`;
   // chart
   const days = Object.keys(S.diary).sort().filter((k) => num(S.diary[k].weight) > 0);
@@ -1174,10 +1184,12 @@ const APP_VERSION = '1.3.0';
 
 /* ================= actions ================= */
 const ACT = {};
-ACT['day-edit'] = (d) => openDayEditor(d.d);
+ACT['day-edit'] = (d) => { UI.diaryDate = d.d; render(true); const c = document.getElementById('day-card'); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' }); };
+ACT.dday = (d) => { const t = todayISO(); let x = addDays(UI.diaryDate && UI.diaryDate <= t ? UI.diaryDate : t, +d.n); if (x > t) x = t; UI.diaryDate = x; render(true); };
+ACT['dday-today'] = () => { UI.diaryDate = todayISO(); render(true); };
 ACT['diary-more'] = () => { UI.diaryDays = (UI.diaryDays || 30) + 30; render(true); };
 ACT.back = () => back();
-ACT.tab = (d) => setTab(d.tab);
+ACT.tab = (d) => { if (d.tab === 'diary') UI.diaryDate = todayISO(); setTab(d.tab); };
 ACT.settings = () => go({ type: 'settings' });
 ACT['open-workout'] = (d) => go({ type: 'workout', id: d.id });
 ACT['open-ex'] = (d) => go({ type: 'exercise', id: d.id });
@@ -1608,7 +1620,8 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   const b = el.dataset && el.dataset.bind;
-  if (b === 'draft-date' && el.value) { S.draft.date = el.value; save(); render(true); }
+  if (b === 'diary-pick' && el.value) { UI.diaryDate = el.value > todayISO() ? todayISO() : el.value; render(true); }
+  else if (b === 'draft-date' && el.value) { S.draft.date = el.value; save(); render(true); }
   else if (b === 'cmp') { UI[el.dataset.k] = el.value; render(true); }
   else if (b === 'diary' || b === 'goal' || b === 'set') save();
 });
