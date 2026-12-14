@@ -63,7 +63,7 @@ const BODY = (() => {
       const upper = ['deltF', 'delts', 'deltM', 'deltR', 'chest', 'biceps', 'triceps', 'abs', 'obliques', 'forearm', 'traps', 'lats', 'lowerback'];
       const lower = ['quads', 'hams', 'glutes', 'calves', 'adductors'];
       const u = upper.some((k) => set.has(k)), l = lower.some((k) => set.has(k));
-      if (u && !l) vb = '16 26 88 92';
+      if (u && !l) vb = '14 2 92 130';
       else if (l && !u) vb = (set.has('calves') && !set.has('quads') && !set.has('hams') && !set.has('glutes')) ? '20 140 80 84' : '14 92 92 128';
     }
     return `<svg class="body ${cls}" viewBox="${vb}" aria-hidden="true">${defs}${side === 'back' ? view(BACK, NEUTRAL_B, set, id) : view(FRONT, NEUTRAL_F, set, id)}</svg>`;

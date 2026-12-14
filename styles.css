@@ -261,3 +261,7 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 .hero .display { overflow-wrap: normal; word-break: keep-all; hyphens: none; }
 .hero .display.long { font-size: 36px; max-width: 74%; }
 .hero.compact .display.long { font-size: 30px; }
+/* фигура и фото целиком, без обрезки */
+.hero-art { top: 12px; bottom: 12px; }
+.hero-art svg.body { height: auto; width: auto; max-height: 100%; max-width: 100%; }
+.pics.photo .pic img { object-fit: contain; background: #fff; aspect-ratio: 4 / 3; }
