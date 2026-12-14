@@ -903,15 +903,15 @@ TABS.progress = () => {
     for (const { id, ex, st } of rows) {
       h += `<div class="li" data-act="open-ex" data-id="${id}"><div class="grow"><div class="t ellipsis">${esc(ex.name)}</div>
         <div class="s">${st.count} ${plural(st.count, 'занятие', 'занятия', 'занятий')} · <span class="mono">${esc(entryText(st.last.e))}</span></div></div>
-        <div class="r"><div>${st.fromStart != null ? deltaChip(st.fromStart) : '<span class="tiny faint">' + esc(st.status) + '</span>'}</div><div class="trend" style="margin-top:4px">${trendHTML(st.trend)}</div></div></div>`;
+        <div class="r"><div>${st.toPrev != null ? deltaChip(st.toPrev) : '<span class="tiny faint">' + esc(st.status) + '</span>'}</div><div class="trend" style="margin-top:4px">${trendHTML(st.trend)}</div></div></div>`;
     }
     h += `</div>`;
   }
   if (any) {
     const prog = S.workouts.flatMap((w) => w.exIds).map((id) => ({ ex: EX(id), st: exStats(id) })).filter((x) => x.ex && x.st.series.length > 1);
-    const grow = prog.filter((x) => x.st.status === 'Растёт');
+    const grow = prog.filter((x) => x.st.toPrev > 0.0005);
     const keys = [...new Set(grow.flatMap((x) => exKeys(x.ex)))];
-    h = miniHero('Сила за последние 4 занятия', '', `${grow.length}<small>из ${prog.length}</small>`, `${plural(grow.length, 'упражнение растёт', 'упражнения растут', 'упражнений растут')}. Рыжим — мышцы, где идёт рост.`, keys.length ? keys : ['chest'], 'both') + `<p class="small muted" style="margin:4px 4px 0">% — изменение силы с первого занятия. Стрелки — последние 5 изменений. Сила = вес × (1 + повторы / 30) в лучшем подходе.</p>` + h;
+    h = miniHero('К прошлой тренировке', '', `${grow.length}<small>из ${prog.length}</small>`, `${plural(grow.length, 'упражнение стало сильнее', 'упражнения стали сильнее', 'упражнений стали сильнее')}, чем в прошлый раз. Рыжим — где рост.`, keys.length ? keys : ['chest'], 'both') + `<p class="small muted" style="margin:4px 4px 0">% — изменение силы к прошлой тренировке. Стрелки — последние 5 изменений. Сила = вес × (1 + повторы / 30) в лучшем подходе.</p>` + h;
   }
   if (!any) h += `<div class="empty"><div class="e">📈</div>Здесь появится прогресс по каждому упражнению после первых тренировок.</div>`;
 
@@ -937,9 +937,11 @@ SCREENS.exercise = (scr) => {
   <div class="btn-row" style="margin-top:10px"><button class="btn sm" data-act="ex-photo" data-id="${ex.id}">📷 Свои фото (1–2)</button>${ex.ownImg ? `<button class="btn sm danger" data-act="ex-photo-del" data-id="${ex.id}">Убрать свои</button>` : ''}</div>
   ${keys.length ? `<div class="muscles" style="margin-top:16px">${bodySVG(keys, 'both')}<div class="mchips">${keys.filter((k) => MUSCLE_RU[k]).map((k) => `<span class="chip accent">${MUSCLE_RU[k]}</span>`).join('')}</div></div>` : ''}
   <div class="btn-row" style="margin-top:14px">${ex.video ? `<a class="btn sm" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Видео техники</a>` : ''}<button class="btn sm" data-act="ex-edit" data-id="${ex.id}">✎ Изменить</button></div></div>`;
-  h += `<div class="stat-row"><div class="stat"><div class="l">Старт</div><div class="v">${fmt(st.start)}</div><div class="s faint">${u}</div></div>
+  const prevM = st.series.length > 1 ? st.series[st.series.length - 2].m : null;
+  const pctV = (x) => (x != null ? (x > 0.0005 ? '▲' : x < -0.0005 ? '▼' : '') + fmt(Math.abs(x * 100), 1) + '%' : '—');
+  h += `<div class="stat-row"><div class="stat"><div class="l">Прошлый раз</div><div class="v">${fmt(prevM)}</div><div class="s faint">${u}</div></div>
     <div class="stat"><div class="l">Сейчас</div><div class="v">${fmt(st.now)}</div><div class="s faint">${u}</div></div>
-    <div class="stat"><div class="l">С начала</div><div class="v ${st.fromStart > 0 ? 'up' : st.fromStart < 0 ? 'down' : ''}">${st.fromStart != null ? (st.fromStart > 0 ? '▲' : st.fromStart < 0 ? '▼' : '') + fmt(Math.abs(st.fromStart * 100), 0) + '%' : '—'}</div><div class="s faint">${esc(st.status)}</div></div></div><div class="spacer"></div>`;
+    <div class="stat"><div class="l">К прошлому</div><div class="v ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : ''}">${pctV(st.toPrev)}</div><div class="s faint">с начала ${pctV(st.fromStart)}</div></div></div><div class="spacer"></div>`;
   if (st.series.length) {
     const pts = st.series.map((x, i) => ({ x: i + 1, y: x.m, label: whenText(x.s) + ' · ' + entryText(x.e) }));
     h += `<div class="card"><div class="small muted" style="margin-bottom:8px">${ex.mode === 'reps' ? 'Повторы за тренировку' : 'Сила (оценка 1ПМ), кг'} · лучший: ${esc(bestSet(ex, st.best.e.sets))}</div>
@@ -1234,7 +1236,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2104,7 +2106,16 @@ async function shareOrDownload(blob, filename) {
 if (S.draft) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // автообновление: при каждом открытии приложения проверяем новую версию и перезапускаемся на неё
+  let reloadPending = false;
+  const hadController = !!navigator.serviceWorker.controller;
+  const doReload = () => { const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); if (typing || document.querySelector('.modal-back')) { reloadPending = true; return; } save(); location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) doReload(); });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (reloadPending) doReload(); else check(); } });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
 }
 // test hook
 window.__fit = { get S() { return S; }, importWorkbook, parseNotation, fmtSets, set S(v) { S = v; save(); render(); } };
