@@ -36,7 +36,7 @@ const BODY = (() => {
     // силуэт: тёмная кромка снаружи + тело цвета «стыков», чтобы мышцы плавно в него переходили
     let sil = '';
     for (const [, d] of parts) sil += `<path d="${d}"/><g transform="translate(120 0) scale(-1 1)"><path d="${d}"/></g>`;
-    let g = `<g fill="#15161a" stroke="#15161a" stroke-width="9" stroke-linejoin="round">${sil}</g><g fill="#3b3c43" stroke="#3b3c43" stroke-width="6.5" stroke-linejoin="round">${sil}</g><g fill="url(#${id}n)">${neutral}</g>`;
+    let g = `<g fill="#15161a" stroke="#15161a" stroke-width="4.2" stroke-linejoin="round">${sil}</g><g fill="#3b3c43" stroke="#3b3c43" stroke-width="2.6" stroke-linejoin="round">${sil}</g><g fill="url(#${id}n)">${neutral}</g>`;
     // мышцы: мягкий объём без резких контуров; рабочие — рыжие, с размытым краем и свечением
     let hot = '';
     for (const [key, d] of parts) {
