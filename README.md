@@ -10,5 +10,8 @@
 
 Данные хранятся только на телефоне, на сервер ничего не отправляется.
 
-Картинки упражнений: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (общественное достояние).
+Рисунки упражнений (папка `ek-img`): [Everkinetic](https://github.com/everkinetic/data), лицензия [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); перекрашены в светлые линии для тёмной темы. Изменённые рисунки распространяются на тех же условиях.
+Фото упражнений (папка `ex-img`): [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (общественное достояние).
+Шрифт Oswald: [Google Fonts](https://fonts.google.com/specimen/Oswald), лицензия SIL Open Font License 1.1.
+Схема мышц нарисована для этого приложения.
 Чтение и запись Excel: [SheetJS](https://sheetjs.com/) (Apache 2.0).
