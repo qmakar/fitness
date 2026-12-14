@@ -62,11 +62,11 @@ const BODY = (() => {
       side = b > f ? 'back' : 'front';
     }
     const defs = `<defs>
-      <radialGradient id="${id}h" cx="42%" cy="32%" r="75%"><stop offset="0" stop-color="#ffc79a"/><stop offset=".4" stop-color="#ff8b42"/><stop offset=".85" stop-color="#e5621f"/><stop offset="1" stop-color="#b9541f"/></radialGradient>
+      <radialGradient id="${id}h" cx="42%" cy="32%" r="75%"><stop offset="0" style="stop-color:var(--acc-hi)"/><stop offset=".4" style="stop-color:var(--accent)"/><stop offset=".85" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--acc-lo)"/></radialGradient>
       <radialGradient id="${id}m" cx="42%" cy="32%" r="75%"><stop offset="0" stop-color="#6a6b75"/><stop offset=".6" stop-color="#4d4e56"/><stop offset="1" stop-color="#3b3c43"/></radialGradient>
       <radialGradient id="${id}n" cx="45%" cy="35%" r="80%"><stop offset="0" stop-color="#5a5b64"/><stop offset="1" stop-color="#3b3c43"/></radialGradient>
       <filter id="${id}s" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation=".45"/></filter>
-      <filter id="${id}g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceGraphic" stdDeviation=".9" result="soft"/><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feFlood flood-color="#ff7a2f" flood-opacity=".7"/><feComposite in2="b" operator="in" result="glow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="soft"/></feMerge></filter></defs>`;
+      <filter id="${id}g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceGraphic" stdDeviation=".9" result="soft"/><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feFlood style="flood-color:var(--accent)" flood-opacity=".7"/><feComposite in2="b" operator="in" result="glow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="soft"/></feMerge></filter></defs>`;
     if (side === 'both') {
       return `<svg class="body ${cls}" viewBox="0 0 240 226" aria-hidden="true">${defs}<g>${view(FRONT, NEUTRAL_F, set, id)}</g><g transform="translate(120 0)">${view(BACK, NEUTRAL_B, set, id)}</g></svg>`;
     }

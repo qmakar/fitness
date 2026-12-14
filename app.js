@@ -2,6 +2,11 @@
 /* Фитнес — личный трекер тренировок. Все данные хранятся только на этом устройстве (localStorage). */
 
 const STORE = 'fitapp.v1';
+const ACCENTS = [['orange', 'Рыжий', '#ff7a2f'], ['lime', 'Лайм', '#b8f53a'], ['blue', 'Синий', '#3d8bff'], ['red', 'Красный', '#ff3b4e'], ['violet', 'Фиолет', '#9b6bff'], ['teal', 'Бирюза', '#22d3c5'], ['gold', 'Золото', '#e8b84a'], ['white', 'Белый', '#f2f2f4']];
+function getAccent() { try { return localStorage.getItem('fitapp.accent') || 'orange'; } catch (e) { return 'orange'; } }
+function applyAccent(a) { if (a === 'orange') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a; }
+const accentColor = () => (ACCENTS.find((x) => x[0] === getAccent()) || ACCENTS[0])[2];
+applyAccent(getAccent());
 
 const $app = document.getElementById('app');
 
@@ -951,7 +956,7 @@ SCREENS.exercise = (scr) => {
   if (st.series.length) {
     const pts = st.series.map((x, i) => ({ x: i + 1, y: x.m, label: whenText(x.s) + ' · ' + entryText(x.e) }));
     h += `<div class="card"><div class="small muted" style="margin-bottom:8px">${ex.mode === 'reps' ? 'Повторы за тренировку' : 'Сила (оценка 1ПМ), кг'} · лучший: ${esc(bestSet(ex, st.best.e.sets))}</div>
-      ${lineChart({ title: 'Прогресс', series: [{ name: ex.mode === 'reps' ? 'повторы' : 'кг', color: '#ff7a2f', points: pts, dots: true }], xfmt: (x) => (st.series[x - 1] ? whenText(st.series[x - 1].s) : ''), yfmt: (v) => fmt(v, 0) })}</div>`;
+      ${lineChart({ title: 'Прогресс', series: [{ name: ex.mode === 'reps' ? 'повторы' : 'кг', color: accentColor(), points: pts, dots: true }], xfmt: (x) => (st.series[x - 1] ? whenText(st.series[x - 1].s) : ''), yfmt: (v) => fmt(v, 0) })}</div>`;
   }
   const h2 = historyOf(scr.id).slice().reverse();
   h += `<div class="section-title">Все записи (${h2.length})</div><div class="card tight">`;
@@ -1080,7 +1085,7 @@ function diaryChartsHTML(today) {
   const gradeColor = { good: '#34d27b', warn: '#ffb340', bad: '#ff5d55' };
   const dots = days.map((d) => { const gr = k === 'weight' ? {} : dayGrade(d, k, S.diary[d], gc); return { x: X(d), y: num(S.diary[d][k]), label: fmtDate(d, true), c: gradeColor[gr.c] }; });
   series.push({ name: 'за день', color: '#8a8a94', points: dots, dots: true, line: false, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
-  series.push({ name: 'среднее за 7 дней', color: '#ff7a2f', points: days.map((d) => ({ x: X(d), y: k === 'weight' ? avg7(d) : avgN(d, k), label: fmtDate(d, true) })), fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+  series.push({ name: 'среднее за 7 дней', color: accentColor(), points: days.map((d) => ({ x: X(d), y: k === 'weight' ? avg7(d) : avgN(d, k), label: fmtDate(d, true) })), fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
   let note = '';
   if (k !== 'weight') {
     const tgt = (d) => { const t = targetFor(d) || {}; if (k === 'kcal') return t.kcal ?? gc.kcal; if (k === 'protein') return t.protein ?? gc.protein; if (k === 'sleep') return t.sleepGoal ?? (num(S.goals.sleepGoal) || 7); return t.stepsGoal ?? (num(S.goals.stepsGoal) || 8000); };
@@ -1225,6 +1230,7 @@ SCREENS.settings = () => {
   const nS = S.sessions.length, nD = Object.keys(S.diary).length;
   const h = `<div class="card"><div style="font-weight:700">Данные</div><div class="small muted" style="margin-top:4px">${S.workouts.length} трен. · ${nS} записанных тренировок · ${nD} дней дневника · ${S.measures.length} замеров</div>
     <div class="small muted" style="margin-top:6px">Всё хранится только на этом телефоне. Делай резервную копию иногда — например, раз в неделю.</div></div>
+  <div class="section-title">Цвет</div><div class="card"><div class="swatches">${ACCENTS.map(([k, l, c]) => `<button class="swatch ${getAccent() === k ? 'on' : ''}" data-act="accent" data-v="${k}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div>
   <div class="section-title">Мотивация</div><div class="card"><div class="small muted" style="margin-bottom:10px">Свои фото для больших карточек вверху вкладок — себя, кумира, кого угодно. Можно сразу несколько: они чередуются по вкладкам и меняются каждый день. Сейчас: ${heroKeys().length} шт.</div>
     <div class="btn-row"><button class="btn primary" data-act="photo-set">+ Добавить фото</button>${heroKeys().length ? '<button class="btn danger" data-act="photo-del">Убрать все</button>' : ''}</div></div>
   <div class="section-title">Картинки упражнений</div><div class="card"><div class="btn-row">
@@ -1242,7 +1248,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.5.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1597,6 +1603,7 @@ ACT['photo-del'] = async () => {
   for (const k of heroKeys()) { IDB.del(k).catch(() => {}); delete IMGC[k]; }
   setHeroKeys([]); render(true);
 };
+ACT.accent = (d) => { try { localStorage.setItem('fitapp.accent', d.v); } catch (e) { /* ignore */ } applyAccent(d.v); render(true); };
 ACT.imgmode = (d) => { LS.set('fitapp.imgmode', d.v); render(true); };
 ACT['ex-photo'] = (d) => { UI.photoFor = 'ex:' + d.id; document.getElementById('file-photo').click(); };
 ACT['ex-photo-del'] = async (d) => {
