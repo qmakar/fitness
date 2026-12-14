@@ -158,8 +158,27 @@ function load() {
 }
 let S = load();
 let _hist = null;
+/* история целей: какая норма действовала в какой день */
+function snapGoals() {
+  const o = goalsCalc();
+  if (!o.kcal && !o.protein) return;
+  const rec = { date: todayISO(), kcal: o.kcal, kcalTrain: o.kcalTrain, kcalRest: o.kcalRest, protein: o.protein, sleepGoal: num(S.goals.sleepGoal) || 7, stepsGoal: num(S.goals.stepsGoal) || 8000 };
+  S.goalHist = S.goalHist || [];
+  const last = S.goalHist[S.goalHist.length - 1];
+  const same = last && ['kcal', 'kcalTrain', 'kcalRest', 'protein', 'sleepGoal', 'stepsGoal'].every((k) => last[k] === rec[k]);
+  if (same) return;
+  if (last && last.date === rec.date) S.goalHist[S.goalHist.length - 1] = rec; else S.goalHist.push(rec);
+}
+function targetFor(iso) {
+  const h = S.goalHist || [];
+  if (!h.length) return null;
+  let t = h[0];
+  for (const x of h) if (x.date <= iso) t = x;
+  return t;
+}
 function save() {
   _hist = null;
+  try { snapGoals(); } catch (e) { /* ignore */ }
   S.updated = new Date().toISOString();
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
   catch (e) { toast('Не удалось сохранить: ' + e.message, 4000); }
@@ -557,12 +576,16 @@ function lineChart(cfg) {
   const xf = cfg.xfmt || ((x) => x);
   g += `<text x="${P.l}" y="${H - 5}" fill="#6e6e76" font-size="10">${esc(xf(xmin))}</text><text x="${W - P.r}" y="${H - 5}" fill="#6e6e76" font-size="10" text-anchor="end">${esc(xf(xmax))}</text>`;
   for (const s of cfg.series) {
-    if (s.dots) for (const p of s.points) g += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.2" fill="${s.color}" opacity=".55"/>`;
+    if (s.dots) for (const p of s.points) g += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.2" fill="${p.c || s.color}" opacity="${p.c ? '.9' : '.55'}"/>`;
     if (s.line !== false && s.points.length > 1) {
-      const d = s.points.map((p, i) => (i ? 'L' : 'M') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ');
-      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-      const lp = s.points[s.points.length - 1];
-      g += `<circle cx="${sx(lp.x)}" cy="${sy(lp.y)}" r="4" fill="${s.color}" stroke="#17171b" stroke-width="2"/>`;
+      const d = s.step
+        ? s.points.map((p, i) => (i ? `H${sx(p.x).toFixed(1)} V${sy(p.y).toFixed(1)}` : `M${sx(p.x).toFixed(1)} ${sy(p.y).toFixed(1)}`)).join(' ')
+        : s.points.map((p, i) => (i ? 'L' : 'M') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ');
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.dashed ? 1.6 : 2}" ${s.dashed ? 'stroke-dasharray="5 4" opacity=".85"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (!s.dashed) {
+        const lp = s.points[s.points.length - 1];
+        g += `<circle cx="${sx(lp.x)}" cy="${sy(lp.y)}" r="4" fill="${s.color}" stroke="#17171b" stroke-width="2"/>`;
+      }
     }
   }
   g += `<line class="xh" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" stroke="#8a8a94" stroke-width="1" visibility="hidden"/><g class="hl"></g>`;
@@ -944,6 +967,7 @@ const DFIELDS = [
 function trainedOn(iso) { return num((S.diary[iso] || {}).trainMin) > 0 || S.sessions.some((s) => s.date === iso && s.workoutId); }
 /* Оценка значения дня относительно целей: 'good' | 'warn' | 'bad' | '' и подсказка */
 function dayGrade(iso, k, d, gc) {
+  gc = targetFor(iso) || gc;
   const v = num(d[k]);
   if (v == null) return { c: '', t: '' };
   const g = S.goals;
@@ -962,8 +986,8 @@ function dayGrade(iso, k, d, gc) {
     const r = v / gc.protein, t = `цель ${fmtInt(gc.protein)} г`;
     return { c: r >= 0.95 ? 'good' : r >= 0.8 ? 'warn' : 'bad', t };
   }
-  if (k === 'sleep') { const goal = num(g.sleepGoal) || 7; return { c: v >= goal ? 'good' : v >= goal - 1 ? 'warn' : 'bad', t: `цель ${fmt(goal)} ч` }; }
-  if (k === 'steps') { const goal = num(g.stepsGoal) || 8000; return { c: v >= goal ? 'good' : v >= goal * 0.65 ? 'warn' : 'bad', t: `цель ${fmtInt(goal)}` }; }
+  if (k === 'sleep') { const goal = num(gc.sleepGoal) || num(g.sleepGoal) || 7; return { c: v >= goal ? 'good' : v >= goal - 1 ? 'warn' : 'bad', t: `цель ${fmt(goal)} ч` }; }
+  if (k === 'steps') { const goal = num(gc.stepsGoal) || num(g.stepsGoal) || 8000; return { c: v >= goal ? 'good' : v >= goal * 0.65 ? 'warn' : 'bad', t: `цель ${fmtInt(goal)}` }; }
   if (k === 'weight') {
     const a = avg7(iso), b = avg7(addDays(iso, -7));
     if (a == null || b == null) return { c: '', t: a != null ? `среднее за 7 дней ${fmt(a, 1)}` : '' };
@@ -1014,24 +1038,54 @@ TABS.diary = () => {
     ${isToday ? '' : '<button class="btn sm block" style="margin-top:10px" data-act="dday-today">← Вернуться к сегодня</button>'}
     <div class="tiny faint" style="margin-top:8px">Пропущенный день не пропадает: листай стрелками ‹ › или нажми на любой день в списке ниже и заполни его когда угодно.</div></div>
   <div class="legend-g"><span class="dchip good">в цели</span><span class="dchip warn">почти</span><span class="dchip bad">мимо цели</span><span class="faint">цели — во вкладке «Цели»</span></div>`;
-  // chart
-  const days = Object.keys(S.diary).sort().filter((k) => num(S.diary[k].weight) > 0);
-  const recent = days.filter((k) => dayNum(k) >= dayNum(today) - 120);
-  const useDays = recent.length >= 2 ? recent : days;
-  if (useDays.length >= 2) {
-    const pts = useDays.map((k) => ({ x: dayNum(k), y: num(S.diary[k].weight), label: fmtDate(k, true) }));
-    const avgPts = useDays.map((k) => ({ x: dayNum(k), y: avg7(k), label: fmtDate(k, true) }));
-    h += `<div class="section-title">График веса</div><div class="card">${lineChart({ title: 'Вес', series: [
-      { name: 'за день', color: '#8a8a94', points: pts, dots: true, line: false },
-      { name: 'среднее за 7 дней', color: '#ff7a2f', points: avgPts },
-    ], xfmt: (x) => fmtDate(new Date(x * 864e5).toISOString().slice(0, 10)), yfmt: (v) => fmt(v, 1) })}</div>`;
-  }
+  h += diaryChartsHTML(today);
   const n = UI.diaryDays || 30;
   h += `<div class="section-title">По дням</div><div class="card tight">`;
   for (let i = 0; i < n; i++) h += dayRowHTML(addDays(today, -i), gc, day);
   h += `</div><button class="btn block ghost" data-act="diary-more">Показать ещё 30 дней</button>`;
   return { title: 'Дневник', body: h };
 };
+/* Графики дневника: один блок с переключателем показателя и периода */
+const DCHART = [['weight', 'Вес'], ['kcal', 'Ккал'], ['protein', 'Белок'], ['sleep', 'Сон'], ['steps', 'Шаги']];
+function avgN(iso, k, n = 7) {
+  let s = 0, c = 0;
+  for (let i = 0; i < n; i++) { const v = num((S.diary[addDays(iso, -i)] || {})[k]); if (v != null && v > 0) { s += v; c++; } }
+  return c ? s / c : null;
+}
+function diaryChartsHTML(today) {
+  const k = UI.dChart || 'weight';
+  const range = UI.dRange || 90;
+  const from = range === 'all' ? '0000' : addDays(today, -range + 1);
+  const days = Object.keys(S.diary).sort().filter((d) => d >= from && d <= today && num(S.diary[d][k]) > 0);
+  const gc = goalsCalc();
+  const X = (d) => dayNum(d);
+  const xfmt = (x) => fmtDate(new Date(x * 864e5).toISOString().slice(0, 10));
+  let h = `<div class="section-title">Графики</div><div class="card">
+    <div class="seg">${DCHART.map(([v, l]) => `<button class="${v === k ? 'on' : ''}" data-act="dchart" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="seg small-seg">${[[30, '30 дней'], [90, '3 мес'], [365, 'год'], ['all', 'всё']].map(([v, l]) => `<button class="${String(v) === String(range) ? 'on' : ''}" data-act="drange" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (days.length < 2) return h + '<div class="faint small" style="padding:14px 0">За этот период мало записей</div></div>';
+  const vals = days.map((d) => num(S.diary[d][k]));
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const unit = { weight: 'кг', kcal: 'ккал', protein: 'г', sleep: 'ч', steps: 'шагов' }[k];
+  const dec = k === 'weight' || k === 'sleep' ? 1 : 0;
+  const series = [];
+  const gradeColor = { good: '#34d27b', warn: '#ffb340', bad: '#ff5d55' };
+  const dots = days.map((d) => { const gr = k === 'weight' ? {} : dayGrade(d, k, S.diary[d], gc); return { x: X(d), y: num(S.diary[d][k]), label: fmtDate(d, true), c: gradeColor[gr.c] }; });
+  series.push({ name: 'за день', color: '#8a8a94', points: dots, dots: true, line: false, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+  series.push({ name: 'среднее за 7 дней', color: '#ff7a2f', points: days.map((d) => ({ x: X(d), y: k === 'weight' ? avg7(d) : avgN(d, k), label: fmtDate(d, true) })), fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+  let note = '';
+  if (k !== 'weight') {
+    const tgt = (d) => { const t = targetFor(d) || {}; if (k === 'kcal') return t.kcal ?? gc.kcal; if (k === 'protein') return t.protein ?? gc.protein; if (k === 'sleep') return t.sleepGoal ?? (num(S.goals.sleepGoal) || 7); return t.stepsGoal ?? (num(S.goals.stepsGoal) || 8000); };
+    const tp = days.map((d) => ({ x: X(d), y: tgt(d), label: fmtDate(d, true) })).filter((p) => p.y != null && isFinite(p.y));
+    if (tp.length) series.push({ name: k === 'kcal' ? 'норма (в среднем)' : 'цель', color: '#e8e8ec', points: tp, dashed: true, step: true, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+    const inGoal = days.filter((d) => dayGrade(d, k, S.diary[d], gc).c === 'good').length;
+    note = `В цели ${inGoal} из ${days.length} ${plural(days.length, 'дня', 'дней', 'дней')} · `;
+    if (k === 'kcal') note = `Норма — средняя за неделю; в дни тренировок можно больше, в остальные меньше (точки оцениваются по своему дню). ` + note;
+  }
+  h += lineChart({ title: DCHART.find((x) => x[0] === k)[1], series, xfmt, yfmt: (v) => (k === 'steps' || k === 'kcal' ? fmtInt(v) : fmt(v, dec)) });
+  h += `<div class="small muted" style="margin-top:8px">${note}в среднем ${dec ? fmt(avg, dec) : fmtInt(avg)} ${unit} за ${days.length} ${plural(days.length, 'день', 'дня', 'дней')} с записями${k === 'weight' ? '' : '. Точки: зелёные — в цели, жёлтые — почти, красные — мимо'}.</div></div>`;
+  return h;
+}
 function openDayEditor(iso) {
   const back = document.createElement('div');
   back.className = 'modal-back';
@@ -1180,12 +1234,14 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 /* ================= actions ================= */
 const ACT = {};
 ACT['day-edit'] = (d) => { UI.diaryDate = d.d; render(true); const c = document.getElementById('day-card'); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' }); };
 ACT.dday = (d) => { const t = todayISO(); let x = addDays(UI.diaryDate && UI.diaryDate <= t ? UI.diaryDate : t, +d.n); if (x > t) x = t; UI.diaryDate = x; render(true); };
+ACT.dchart = (d) => { UI.dChart = d.v; render(true); };
+ACT.drange = (d) => { UI.dRange = d.v === 'all' ? 'all' : +d.v; render(true); };
 ACT['dday-today'] = () => { UI.diaryDate = todayISO(); render(true); };
 ACT['diary-more'] = () => { UI.diaryDays = (UI.diaryDays || 30) + 30; render(true); };
 ACT.back = () => back();
