@@ -265,3 +265,12 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 .hero-art { top: 12px; bottom: 12px; }
 .hero-art svg.body { height: auto; width: auto; max-height: 100%; max-width: 100%; }
 .pics.photo .pic img { object-fit: contain; background: #fff; aspect-ratio: 4 / 3; }
+/* фото целиком, в своих пропорциях */
+.pics.photo { align-items: start; }
+.pics.photo .pic img, .pics.sm.photo .pic img { aspect-ratio: auto; height: auto; max-height: 340px; object-fit: contain; padding: 0; background: #fff; }
+.pics.one { grid-template-columns: 1fr; }
+.big1 .pics { grid-template-columns: 1fr; }
+.big1 .pics .pic img { max-height: 60vh; }
+.hero-art.photo { width: 58%; right: 0; top: 0; bottom: 0; }
+.hero-art.photo::before { display: none; }
+.hero-art.photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, #121216 0%, rgba(18, 18, 22, .55) 35%, rgba(18, 18, 22, 0) 70%), linear-gradient(to top, rgba(18, 18, 22, .6), transparent 40%); }

@@ -425,19 +425,74 @@ function imgRule(ex) {
   const n = String(ex.name || '').toLowerCase();
   return EXIMG.find((r) => r[0].test(n)) || null;
 }
-/* Две фазы движения: рисунок Everkinetic, если есть, иначе фото */
+/* ---- хранилище своих фото (IndexedDB: много места, не мешает данным) ---- */
+const IDB = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('fitapp-img', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('img');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('img', mode);
+      const q = fn(t.objectStore('img'));
+      t.oncomplete = () => res(q && q.result);
+      t.onerror = () => rej(t.error);
+    });
+  };
+  return { get: (k) => run('readonly', (s) => s.get(k)), set: (k, v) => run('readwrite', (s) => s.put(v, k)), del: (k) => run('readwrite', (s) => s.delete(k)) };
+})();
+const IMGC = {};
+function hydrateImgs(root = document) {
+  root.querySelectorAll('img[data-idb]').forEach((img) => {
+    const k = img.dataset.idb;
+    if (IMGC[k]) { img.src = IMGC[k]; return; }
+    IDB.get(k).then((v) => { if (v) { IMGC[k] = v; img.src = v; } else { const p = img.closest('.pics,.hero-art'); if (p) p.remove(); } }).catch(() => {});
+  });
+}
+async function fileToDataURL(f, max = 900) {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.84);
+  } finally { URL.revokeObjectURL(url); }
+}
+const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } } };
+const imgMode = () => LS.get('fitapp.imgmode', 'photo');
+const heroKeys = () => { try { return JSON.parse(LS.get('fitapp.heroKeys', '[]')); } catch (e) { return []; } };
+const setHeroKeys = (a) => LS.set('fitapp.heroKeys', JSON.stringify(a));
+// перенос старого единственного фото в галерею
+(async () => {
+  const old = LS.get('fitapp.photo', '');
+  if (!old) return;
+  try { const k = 'hero:' + uid(); await IDB.set(k, old); setHeroKeys([...heroKeys(), k]); localStorage.removeItem('fitapp.photo'); render(true); } catch (e) { /* ignore */ }
+})();
+
+/* Две фазы движения: свои фото → фото людей → рисунок (по настройке) */
 function picSrc(r) {
-  if (r[3]) return { draw: true, a: `ek-img/${r[3]}-1.webp`, b: `ek-img/${r[3]}-2.webp` };
+  if (r[3] && imgMode() === 'draw') return { draw: true, a: `ek-img/${r[3]}-1.webp`, b: `ek-img/${r[3]}-2.webp` };
   const p = encodeURIComponent(r[1]);
   return { draw: false, a: `ex-img/${p}/0.jpg`, b: `ex-img/${p}/1.jpg` };
 }
 function picsHTML(ex, size = '') {
+  if (ex && ex.ownImg) {
+    const n = ex.ownImg === 1 ? 1 : 2;
+    return `<div class="pics ${size} photo own ${n === 1 ? 'one' : ''}" data-act="pics" data-id="${esc(ex.id)}">${[1, 2].slice(0, n).map((i) => `<span class="pic"><img data-idb="ex:${esc(ex.id)}:${i}" alt="Фото ${i}">${n > 1 ? `<i>${i}</i>` : ''}</span>`).join('')}</div>`;
+  }
   const r = imgRule(ex);
   if (!r) return '';
   const s = picSrc(r);
   return `<div class="pics ${size} ${s.draw ? '' : 'photo'}" data-act="pics" data-id="${esc(ex.id)}"><span class="pic"><img src="${s.a}" alt="Фаза 1" loading="lazy"><i>1</i></span><span class="pic"><img src="${s.b}" alt="Фаза 2" loading="lazy"><i>2</i></span></div>`;
 }
-document.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') { const p = e.target.closest('.pics'); if (p) p.remove(); } }, true);
+document.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG' && !e.target.dataset.idb) { const p = e.target.closest('.pics'); if (p) p.remove(); } }, true);
 const exKeys = (ex) => (typeof BODY !== 'undefined' ? BODY.keysFor(ex) : []);
 const bodySVG = (keys, side, cls, zoom) => (typeof BODY !== 'undefined' ? BODY.svg(keys, side, cls, zoom) : '');
 const thumbHTML = (ex, cls = '') => `<div class="thumb ${cls}">${bodySVG(exKeys(ex), 'auto', '', true)}</div>`;
@@ -456,16 +511,18 @@ const IC = {
   flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.6.2 1.6 1 2.6 2 3 0-3.2-.6-5.6.8-8.4z"/>',
 };
 const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
-/* своё мотивирующее фото (по желанию) */
-const PHOTO_KEY = 'fitapp.photo';
-function getPhoto() { try { return localStorage.getItem(PHOTO_KEY) || ''; } catch (e) { return ''; } }
+/* свои мотивирующие фото: по очереди на разных вкладках, меняются каждый день */
+let heroSlot = 0;
 function heroArt(keys, side = 'auto') {
-  const ph = getPhoto();
-  if (ph) return `<div class="hero-art"><img src="${ph}" alt=""></div>`;
+  const hk = heroKeys();
+  if (hk.length) {
+    const k = hk[(dayNum(todayISO()) + heroSlot++) % hk.length];
+    return `<div class="hero-art photo">${IMGC[k] ? `<img src="${IMGC[k]}" alt="">` : `<img data-idb="${esc(k)}" alt="">`}</div>`;
+  }
   return `<div class="hero-art">${bodySVG(keys, side, 'hero-body')}</div>`;
 }
 function miniHero(eyebrow, title, val, sub, keys, side = 'front') {
-  return `<section class="hero compact">${`<div class="hero-art">${bodySVG(keys, side)}</div>`}<div class="hero-in"><div class="eyebrow">${esc(eyebrow)}</div>
+  return `<section class="hero compact">${heroArt(keys, side)}<div class="hero-in"><div class="eyebrow">${esc(eyebrow)}</div>
     ${title ? `<h2 class="display">${esc(title)}</h2>` : ''}${val ? `<div class="bigval">${val}</div>` : ''}<div class="hsub" style="margin-bottom:0">${sub}</div></div></section>`;
 }
 
@@ -567,6 +624,7 @@ function render(keepScroll = false) {
   chartN = 0;
   for (const k in CHARTS) delete CHARTS[k];
   const scr = UI.stack[UI.stack.length - 1];
+  heroSlot = TABS_DEF.findIndex((t) => t[0] === UI.tab);
   const v = scr ? SCREENS[scr.type](scr) : TABS[UI.tab]();
   const gear = `<button class="icon-btn" data-act="settings" aria-label="Настройки">${icon('gear')}</button>`;
   const title = v.titleHTML || esc(v.title);
@@ -574,6 +632,7 @@ function render(keepScroll = false) {
   <main>${v.body}</main>
   <nav class="tabbar">${TABS_DEF.map(([k, i, l]) => `<button class="${UI.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(i)}${l}</button>`).join('')}</nav>`;
   bindCharts();
+  hydrateImgs($app);
   if (keepScroll) window.scrollTo(0, y);
 }
 
@@ -851,7 +910,8 @@ SCREENS.exercise = (scr) => {
   let h = `<div class="card"><div class="eyebrow">${esc(ex.muscle || 'Упражнение')}</div><h2 class="display" style="font-size:32px;margin:10px 0 6px">${esc(ex.name)}</h2>
   <div class="muted">${ex.sets ? ex.sets + ' ' + plural(ex.sets, 'подход', 'подхода', 'подходов') + ' × ' : ''}${esc(ex.reps || '')}</div>
   ${ex.note ? `<div class="small" style="margin-top:8px">${esc(ex.note)}</div>` : ''}
-  ${picsHTML(ex)}${imgRule(ex) ? `<div class="pic-cap">Две фазы движения. ${picSrc(imgRule(ex)).draw ? 'Рисунок' : 'Фото'}: «${esc(imgRule(ex)[2])}». Сменить можно в «Изменить».</div>` : ''}
+  ${picsHTML(ex)}${ex.ownImg ? '<div class="pic-cap">Твои фото.</div>' : imgRule(ex) ? `<div class="pic-cap">Две фазы движения. ${picSrc(imgRule(ex)).draw ? 'Рисунок' : 'Фото'}: «${esc(imgRule(ex)[2])}». Другую картинку можно выбрать в «Изменить».</div>` : ''}
+  <div class="btn-row" style="margin-top:10px"><button class="btn sm" data-act="ex-photo" data-id="${ex.id}">📷 Свои фото (1–2)</button>${ex.ownImg ? `<button class="btn sm danger" data-act="ex-photo-del" data-id="${ex.id}">Убрать свои</button>` : ''}</div>
   ${keys.length ? `<div class="muscles" style="margin-top:16px">${bodySVG(keys, 'both')}<div class="mchips">${keys.filter((k) => MUSCLE_RU[k]).map((k) => `<span class="chip accent">${MUSCLE_RU[k]}</span>`).join('')}</div></div>` : ''}
   <div class="btn-row" style="margin-top:14px">${ex.video ? `<a class="btn sm" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Видео техники</a>` : ''}<button class="btn sm" data-act="ex-edit" data-id="${ex.id}">✎ Изменить</button></div></div>`;
   h += `<div class="stat-row"><div class="stat"><div class="l">Старт</div><div class="v">${fmt(st.start)}</div><div class="s faint">${u}</div></div>
@@ -1093,8 +1153,12 @@ SCREENS.settings = () => {
   const nS = S.sessions.length, nD = Object.keys(S.diary).length;
   const h = `<div class="card"><div style="font-weight:700">Данные</div><div class="small muted" style="margin-top:4px">${S.workouts.length} трен. · ${nS} записанных тренировок · ${nD} дней дневника · ${S.measures.length} замеров</div>
     <div class="small muted" style="margin-top:6px">Всё хранится только на этом телефоне. Делай резервную копию иногда — например, раз в неделю.</div></div>
-  <div class="section-title">Мотивация</div><div class="card"><div class="small muted" style="margin-bottom:10px">Своё фото на главную (например, себя или того, на кого хочешь быть похож). Вместо фигуры с мышцами.</div>
-    <div class="btn-row"><button class="btn" data-act="photo-set">${getPhoto() ? 'Заменить фото' : 'Выбрать фото'}</button>${getPhoto() ? '<button class="btn danger" data-act="photo-del">Убрать</button>' : ''}</div></div>
+  <div class="section-title">Мотивация</div><div class="card"><div class="small muted" style="margin-bottom:10px">Свои фото для больших карточек вверху вкладок — себя, кумира, кого угодно. Можно сразу несколько: они чередуются по вкладкам и меняются каждый день. Сейчас: ${heroKeys().length} шт.</div>
+    <div class="btn-row"><button class="btn primary" data-act="photo-set">+ Добавить фото</button>${heroKeys().length ? '<button class="btn danger" data-act="photo-del">Убрать все</button>' : ''}</div></div>
+  <div class="section-title">Картинки упражнений</div><div class="card"><div class="btn-row">
+    <button class="btn ${imgMode() === 'photo' ? 'primary' : ''}" data-act="imgmode" data-v="photo">Фото людей</button>
+    <button class="btn ${imgMode() === 'draw' ? 'primary' : ''}" data-act="imgmode" data-v="draw">Рисунки</button></div>
+    <div class="small muted" style="margin-top:10px">К любому упражнению можно поставить свои фото: открой упражнение → «Свои фото».</div></div>
   <div class="section-title">Excel</div><div class="card"><div class="btns" style="display:grid;gap:8px">
     <button class="btn primary block" data-act="export-xlsx">📤 Выгрузить в Excel (.xlsx)</button>
     <button class="btn block" data-act="import-xlsx">📥 Загрузить из Excel</button></div>
@@ -1106,7 +1170,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1122,12 +1186,12 @@ ACT['open-log'] = () => go({ type: 'log' });
 ACT.pics = (d) => {
   const ex = EX(d.id);
   const r = imgRule(ex);
-  if (!r) return;
+  if (!r && !ex.ownImg) return;
   const back = document.createElement('div');
   back.className = 'modal-back';
-  const ps = picSrc(r);
-  back.innerHTML = `<div class="modal"><h2>${esc(ex.name)}</h2><p>${ps.draw ? 'Рисунок' : 'Фото'}: «${esc(r[2])}»</p>
-    <div class="pics ${ps.draw ? '' : 'photo'}" style="grid-template-columns:1fr"><span class="pic"><img src="${ps.a}" alt="Фаза 1"><i>1</i></span><span class="pic"><img src="${ps.b}" alt="Фаза 2"><i>2</i></span></div>
+  const ps = r ? picSrc(r) : { draw: false };
+  back.innerHTML = `<div class="modal"><h2>${esc(ex.name)}</h2><p>${ex.ownImg ? 'Твои фото' : (ps.draw ? 'Рисунок' : 'Фото') + ': «' + esc(r[2]) + '»'}</p>
+    <div class="big1">${picsHTML(ex)}</div>
     ${exKeys(ex).length ? `<div class="muscles" style="margin-top:14px">${bodySVG(exKeys(ex), 'both')}<div class="mchips">${exKeys(ex).filter((k) => MUSCLE_RU[k]).map((k) => `<span class="chip accent">${MUSCLE_RU[k]}</span>`).join('')}</div></div>` : ''}
     <div class="btns">${ex.video ? `<a class="btn block" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Видео техники</a>` : ''}<button class="btn block" data-pic-edit>Сменить картинку</button><button class="btn primary block" data-close>Закрыть</button></div></div>`;
   back.addEventListener('click', async (e) => {
@@ -1136,6 +1200,7 @@ ACT.pics = (d) => {
     if (e.target === back || e.target.closest('[data-close]')) back.remove();
   });
   document.body.appendChild(back);
+  hydrateImgs(back);
 };
 ACT['toggle-rounds'] = () => { UI.showAllRounds = !UI.showAllRounds; render(true); };
 ACT['toggle-edit'] = () => { UI.editWorkout = !UI.editWorkout; render(true); };
@@ -1450,8 +1515,19 @@ ACT['caliper-edit'] = async (d) => {
 };
 ACT['weight-from-diary'] = (d) => { S.goals.weight = r1(+d.v); save(); render(true); };
 /* data */
-ACT['photo-set'] = () => document.getElementById('file-photo').click();
-ACT['photo-del'] = () => { try { localStorage.removeItem(PHOTO_KEY); } catch (e) { /* ignore */ } render(true); };
+ACT['photo-set'] = () => { UI.photoFor = 'hero'; document.getElementById('file-photo').click(); };
+ACT['photo-del'] = async () => {
+  if (!(await confirmBox('Убрать все свои фото с карточек?', 'Вместо них снова будет фигура с мышцами.', 'Убрать', true))) return;
+  for (const k of heroKeys()) { IDB.del(k).catch(() => {}); delete IMGC[k]; }
+  setHeroKeys([]); render(true);
+};
+ACT.imgmode = (d) => { LS.set('fitapp.imgmode', d.v); render(true); };
+ACT['ex-photo'] = (d) => { UI.photoFor = 'ex:' + d.id; document.getElementById('file-photo').click(); };
+ACT['ex-photo-del'] = async (d) => {
+  const ex = EX(d.id);
+  for (const i of [1, 2]) { IDB.del(`ex:${ex.id}:${i}`).catch(() => {}); delete IMGC[`ex:${ex.id}:${i}`]; }
+  delete ex.ownImg; save(); render(true);
+};
 ACT['export-xlsx'] = () => exportXlsx();
 ACT['import-xlsx'] = () => document.getElementById('file-xlsx').click();
 ACT['export-json'] = () => {
@@ -1565,20 +1641,24 @@ document.getElementById('file-xlsx').addEventListener('change', async (e) => {
   }
 });
 document.getElementById('file-photo').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
+  const files = [...e.target.files];
   e.target.value = '';
-  if (!f) return;
+  if (!files.length) return;
+  const target = UI.photoFor || 'hero';
   try {
-    const url = URL.createObjectURL(f);
-    const img = new Image();
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-    const k = Math.min(1, 900 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    URL.revokeObjectURL(url);
-    localStorage.setItem(PHOTO_KEY, c.toDataURL('image/jpeg', 0.82));
-    toast('Фото поставлено на главную');
+    if (target === 'hero') {
+      const keys = heroKeys();
+      for (const f of files.slice(0, 20)) { const k = 'hero:' + uid(); const v = await fileToDataURL(f, 1000); await IDB.set(k, v); IMGC[k] = v; keys.push(k); }
+      setHeroKeys(keys);
+      toast(`Добавлено фото: ${Math.min(files.length, 20)}`);
+    } else {
+      const ex = EX(target.slice(3));
+      const fs = files.slice(0, 2);
+      for (let i = 0; i < fs.length; i++) { const k = `ex:${ex.id}:${i + 1}`; const v = await fileToDataURL(fs[i], 800); await IDB.set(k, v); IMGC[k] = v; }
+      ex.ownImg = fs.length;
+      save();
+      toast(fs.length === 2 ? 'Фото поставлены: 1 — начало, 2 — конец' : 'Фото поставлено');
+    }
     render(true);
   } catch (err) { ask('Не получилось', 'Не удалось открыть или сохранить фото.', [{ label: 'Понятно', value: 1, cls: 'primary' }]); }
 });

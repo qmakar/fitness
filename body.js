@@ -33,13 +33,19 @@ const BODY = (() => {
   const on = (key, set) => (ALIAS[key] || [key]).some((k) => set.has(k));
 
   function view(parts, neutral, set, id) {
-    let g = `<g fill="#34353c">${neutral}</g>`;
+    // 1) силуэт: все мышцы толстой обводкой одного цвета — получается цельное тело
+    let sil = '';
+    for (const [, d] of parts) sil += `<path d="${d}"/><g transform="translate(120 0) scale(-1 1)"><path d="${d}"/></g>`;
+    let g = `<g fill="#202127" stroke="#202127" stroke-width="7" stroke-linejoin="round">${sil}</g><g fill="url(#${id}n)">${neutral}</g>`;
+    // 2) мышцы с объёмом: неактивные — графит, рабочие — рыжие со свечением
+    let hot = '';
     for (const [key, d] of parts) {
       const hit = on(key, set);
-      const fill = hit ? `url(#${id}h)` : '#3a3b43';
-      const path = `<path d="${d}" fill="${fill}" stroke="#0e0f12" stroke-width=".8" stroke-linejoin="round"/>`;
-      g += path + `<g transform="translate(120 0) scale(-1 1)">${path}</g>`;
+      const path = `<path d="${d}" fill="url(#${id}${hit ? 'h' : 'm'})" stroke="${hit ? '#ffb27a' : '#55565f'}" stroke-opacity="${hit ? '.55' : '.35'}" stroke-width=".7" stroke-linejoin="round"/>`;
+      const pair = path + `<g transform="translate(120 0) scale(-1 1)">${path}</g>`;
+      if (hit) hot += pair; else g += pair;
     }
+    if (hot) g += `<g filter="url(#${id}g)">${hot}</g>`;
     return g;
   }
   let n = 0;
@@ -53,8 +59,11 @@ const BODY = (() => {
       const f = frontKeys.filter((k) => set.has(k)).length, b = backKeys.filter((k) => set.has(k)).length;
       side = b > f ? 'back' : 'front';
     }
-    const defs = `<defs><linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa064"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient>
-      <filter id="${id}g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+    const defs = `<defs>
+      <radialGradient id="${id}h" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#ffc08f"/><stop offset=".45" stop-color="#ff8a3d"/><stop offset="1" stop-color="#d9480f"/></radialGradient>
+      <radialGradient id="${id}m" cx="40%" cy="30%" r="85%"><stop offset="0" stop-color="#5b5c66"/><stop offset="1" stop-color="#2e2f36"/></radialGradient>
+      <radialGradient id="${id}n" cx="45%" cy="35%" r="80%"><stop offset="0" stop-color="#4a4b54"/><stop offset="1" stop-color="#2a2b31"/></radialGradient>
+      <filter id="${id}g" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="2.4" result="b"/><feFlood flood-color="#ff7a2f" flood-opacity=".75"/><feComposite in2="b" operator="in" result="glow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
     if (side === 'both') {
       return `<svg class="body ${cls}" viewBox="0 0 240 226" aria-hidden="true">${defs}<g>${view(FRONT, NEUTRAL_F, set, id)}</g><g transform="translate(120 0)">${view(BACK, NEUTRAL_B, set, id)}</g></svg>`;
     }
