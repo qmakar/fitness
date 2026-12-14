@@ -274,3 +274,6 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 .hero-art.photo { width: 58%; right: 0; top: 0; bottom: 0; }
 .hero-art.photo::before { display: none; }
 .hero-art.photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, #121216 0%, rgba(18, 18, 22, .55) 35%, rgba(18, 18, 22, 0) 70%), linear-gradient(to top, rgba(18, 18, 22, .6), transparent 40%); }
+.hero-art:not(.photo) { width: 46%; right: -4px; -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,.25) 0%, #000 45%); mask-image: linear-gradient(to right, rgba(0,0,0,.25) 0%, #000 45%); }
+.hero-art:not(.photo) svg.body { opacity: .92; }
+.hero .hstats, .hero .hsub { position: relative; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
