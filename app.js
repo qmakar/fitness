@@ -1014,10 +1014,6 @@ TABS.diary = () => {
     ${isToday ? '' : '<button class="btn sm block" style="margin-top:10px" data-act="dday-today">← Вернуться к сегодня</button>'}
     <div class="tiny faint" style="margin-top:8px">Пропущенный день не пропадает: листай стрелками ‹ › или нажми на любой день в списке ниже и заполни его когда угодно.</div></div>
   <div class="legend-g"><span class="dchip good">в цели</span><span class="dchip warn">почти</span><span class="dchip bad">мимо цели</span><span class="faint">цели — во вкладке «Цели»</span></div>`;
-  const n = UI.diaryDays || 30;
-  h += `<div class="section-title">По дням</div><div class="card tight">`;
-  for (let i = 0; i < n; i++) h += dayRowHTML(addDays(today, -i), gc, day);
-  h += `</div><button class="btn block ghost" data-act="diary-more">Показать ещё 30 дней</button>`;
   // chart
   const days = Object.keys(S.diary).sort().filter((k) => num(S.diary[k].weight) > 0);
   const recent = days.filter((k) => dayNum(k) >= dayNum(today) - 120);
@@ -1025,11 +1021,15 @@ TABS.diary = () => {
   if (useDays.length >= 2) {
     const pts = useDays.map((k) => ({ x: dayNum(k), y: num(S.diary[k].weight), label: fmtDate(k, true) }));
     const avgPts = useDays.map((k) => ({ x: dayNum(k), y: avg7(k), label: fmtDate(k, true) }));
-    h += `<div class="section-title">Вес</div><div class="card">${lineChart({ title: 'Вес', series: [
+    h += `<div class="section-title">График веса</div><div class="card">${lineChart({ title: 'Вес', series: [
       { name: 'за день', color: '#8a8a94', points: pts, dots: true, line: false },
       { name: 'среднее за 7 дней', color: '#ff7a2f', points: avgPts },
     ], xfmt: (x) => fmtDate(new Date(x * 864e5).toISOString().slice(0, 10)), yfmt: (v) => fmt(v, 1) })}</div>`;
   }
+  const n = UI.diaryDays || 30;
+  h += `<div class="section-title">По дням</div><div class="card tight">`;
+  for (let i = 0; i < n; i++) h += dayRowHTML(addDays(today, -i), gc, day);
+  h += `</div><button class="btn block ghost" data-act="diary-more">Показать ещё 30 дней</button>`;
   return { title: 'Дневник', body: h };
 };
 function openDayEditor(iso) {
