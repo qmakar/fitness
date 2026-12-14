@@ -580,18 +580,21 @@ function lineChart(cfg) {
   }
   const xf = cfg.xfmt || ((x) => x);
   g += `<text x="${P.l}" y="${H - 5}" fill="#6e6e76" font-size="10">${esc(xf(xmin))}</text><text x="${W - P.r}" y="${H - 5}" fill="#6e6e76" font-size="10" text-anchor="end">${esc(xf(xmax))}</text>`;
-  for (const s of cfg.series) {
-    if (s.dots) for (const p of s.points) g += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.2" fill="${p.c || s.color}" opacity="${p.c ? '.9' : '.55'}"/>`;
+  const order = [...cfg.series].sort((a, b) => (b.dashed ? 1 : 0) - (a.dashed ? 1 : 0));
+  for (const s of order) {
+    const both = s.dots && s.line !== false;
+    if (s.dots && !both) for (const p of s.points) g += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.2" fill="${p.c || s.color}" opacity="${p.c ? '.9' : '.55'}"/>`;
     if (s.line !== false && s.points.length > 1) {
       const d = s.step
         ? s.points.map((p, i) => (i ? `H${sx(p.x).toFixed(1)} V${sy(p.y).toFixed(1)}` : `M${sx(p.x).toFixed(1)} ${sy(p.y).toFixed(1)}`)).join(' ')
         : s.points.map((p, i) => (i ? 'L' : 'M') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ');
-      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.dashed ? 1.6 : 2}" ${s.dashed ? 'stroke-dasharray="5 4" opacity=".85"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
-      if (!s.dashed) {
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.dashed ? 1.6 : both ? 1.6 : 2}" ${s.dashed ? 'stroke-dasharray="5 4" opacity=".85"' : both ? 'opacity=".8"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (!s.dashed && !both) {
         const lp = s.points[s.points.length - 1];
         g += `<circle cx="${sx(lp.x)}" cy="${sy(lp.y)}" r="4" fill="${s.color}" stroke="#17171b" stroke-width="2"/>`;
       }
     }
+    if (both) for (const p of s.points) g += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.8" fill="${p.c || s.color}" stroke="#15161a" stroke-width="1"/>`;
   }
   g += `<line class="xh" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" stroke="#8a8a94" stroke-width="1" visibility="hidden"/><g class="hl"></g>`;
   CHARTS[id] = { cfg, sx, sy, W, H, P };
@@ -1084,8 +1087,13 @@ function diaryChartsHTML(today) {
   const series = [];
   const gradeColor = { good: '#34d27b', warn: '#ffb340', bad: '#ff5d55' };
   const dots = days.map((d) => { const gr = k === 'weight' ? {} : dayGrade(d, k, S.diary[d], gc); return { x: X(d), y: num(S.diary[d][k]), label: fmtDate(d, true), c: gradeColor[gr.c] }; });
-  series.push({ name: 'за день', color: '#8a8a94', points: dots, dots: true, line: false, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
-  series.push({ name: 'среднее за 7 дней', color: accentColor(), points: days.map((d) => ({ x: X(d), y: k === 'weight' ? avg7(d) : avgN(d, k), label: fmtDate(d, true) })), fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+  if (k === 'weight') {
+    series.push({ name: 'за день', color: '#8a8a94', points: dots, dots: true, line: false, fmt: (v) => fmt(v, 1) + ' ' + unit });
+    series.push({ name: 'среднее за 7 дней', color: accentColor(), points: days.map((d) => ({ x: X(d), y: avg7(d), label: fmtDate(d, true) })), fmt: (v) => fmt(v, 1) + ' ' + unit });
+  } else {
+    // по факту: значения каждого дня, соединённые линией; точки раскрашены по цели
+    series.push({ name: 'по факту', color: accentColor(), points: dots, dots: true, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+  }
   let note = '';
   if (k !== 'weight') {
     const tgt = (d) => { const t = targetFor(d) || {}; if (k === 'kcal') return t.kcal ?? gc.kcal; if (k === 'protein') return t.protein ?? gc.protein; if (k === 'sleep') return t.sleepGoal ?? (num(S.goals.sleepGoal) || 7); return t.stepsGoal ?? (num(S.goals.stepsGoal) || 8000); };
@@ -1248,7 +1256,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 
 /* ================= actions ================= */
 const ACT = {};
