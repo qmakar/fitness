@@ -2176,7 +2176,7 @@ function fixVideos(st) {
 if ((S.vfix1 || 0) < 3) { fixVideos(S); S.vfix1 = 3; save(); }
 if (S.draft && !S.draft.pausedAt) UI.stack = [{ type: 'log' }];
 render();
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // автообновление: при каждом открытии приложения проверяем новую версию и перезапускаемся на неё
   let reloadPending = false;
   const hadController = !!navigator.serviceWorker.controller;
