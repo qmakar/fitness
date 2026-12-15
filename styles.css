@@ -302,3 +302,8 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 .set .okbtn { width: 34px; height: 34px; border-radius: 11px; border: 1.5px solid var(--line); background: var(--card-2); color: var(--text-3); font-weight: 800; font-size: 15px; padding: 0; }
 .set.ok .okbtn { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .set.ok .inp { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+/* перетаскивание */
+.drag { width: 26px; margin-left: -6px; align-self: stretch; display: grid; place-items: center; color: var(--text-3); font-size: 20px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; flex: none; }
+[data-sort-idx] { transition: transform .15s ease; background: inherit; position: relative; }
+[data-sort-idx].dragging { transition: none; z-index: 5; background: var(--card-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .55); border-radius: 14px; }
+.modal [data-sort-idx] { background: var(--card); }

@@ -664,7 +664,77 @@ function render(keepScroll = false) {
   <nav class="tabbar">${TABS_DEF.map(([k, i, l]) => `<button class="${UI.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${icon(i)}${l}</button>`).join('')}</nav>`;
   bindCharts();
   hydrateImgs($app);
+  initSortable($app);
   if (keepScroll) window.scrollTo(0, y);
+}
+
+/* ================= перетаскивание (порядок упражнений) ================= */
+function initSortable(root = document) {
+  root.querySelectorAll('[data-sort]').forEach((list) => {
+    list.querySelectorAll('.drag').forEach((h) => h.addEventListener('pointerdown', (e) => startDrag(e, list, h)));
+  });
+}
+function startDrag(e, list, handle) {
+  const row = handle.closest('[data-sort-idx]');
+  if (!row) return;
+  e.preventDefault();
+  const rows = [...list.querySelectorAll('[data-sort-idx]')];
+  const from = rows.indexOf(row);
+  const sy0 = window.scrollY, scroller = list.closest('.modal');
+  const sc0 = scroller ? scroller.scrollTop : 0;
+  const rects = rows.map((r) => { const b = r.getBoundingClientRect(); return { top: b.top + sy0 + (scroller ? sc0 : 0), h: b.height }; });
+  const startY = e.clientY;
+  let to = from, lastY = e.clientY, raf = 0;
+  row.classList.add('dragging');
+  try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  const off = () => (window.scrollY - sy0) + (scroller ? scroller.scrollTop - sc0 : 0);
+  const update = () => {
+    const dy = lastY - startY + off();
+    row.style.transform = `translateY(${dy}px)`;
+    const center = rects[from].top + rects[from].h / 2 + dy;
+    to = rects.filter((r, k) => k !== from && r.top + r.h / 2 < center).length;
+    rows.forEach((r, k) => {
+      if (k === from) return;
+      let t = 0;
+      if (from < to && k > from && k <= to) t = -rects[from].h;
+      if (from > to && k >= to && k < from) t = rects[from].h;
+      r.style.transform = t ? `translateY(${t}px)` : '';
+    });
+  };
+  const tick = () => {
+    const edge = 90, vh = window.innerHeight;
+    let v = 0;
+    if (lastY < edge) v = -Math.ceil((edge - lastY) / 6);
+    else if (lastY > vh - edge - 70) v = Math.ceil((lastY - (vh - edge - 70)) / 6);
+    if (v) { if (scroller) scroller.scrollTop += v; else window.scrollBy(0, v); update(); }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  const move = (ev) => { lastY = ev.clientY; update(); };
+  const up = () => {
+    cancelAnimationFrame(raf);
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', up);
+    handle.removeEventListener('pointercancel', up);
+    rows.forEach((r) => { r.style.transform = ''; r.classList.remove('dragging'); });
+    if (to !== from) onReorder(list.dataset.sort, from, to, list);
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', up);
+}
+function moveItem(arr, from, to) { const [x] = arr.splice(from, 1); arr.splice(to, 0, x); }
+function onReorder(key, from, to, list) {
+  if (key.startsWith('w:')) { const w = WK(key.slice(2)); if (w) { moveItem(w.exIds, from, to); save(); render(true); } }
+  else if (key === 'log' && S.draft) {
+    moveItem(S.draft.items, from, to); save();
+    const m = list.closest('.modal-back'); if (m) { m.querySelector('.sortbox').innerHTML = logOrderList(); initSortable(m); }
+    render(true);
+  }
+}
+function logOrderList() {
+  return S.draft.items.map((it, i) => { const ex = EX(it.exId) || { name: '?' }; const n = it.sets.filter((x) => num(x.r) > 0).length;
+    return `<div class="exrow" data-sort-idx="${i}"><div class="drag" aria-label="Перетащить">⠿</div>${thumbHTML(ex, 'sm')}<div class="grow"><div class="t" style="font-size:16px">${esc(ex.name)}</div><div class="s">${n ? 'записано подходов: ' + n : 'ещё не делал'}</div></div></div>`; }).join('');
 }
 
 /* ================= TABS ================= */
@@ -798,7 +868,7 @@ SCREENS.workout = (scr) => {
       <div class="hsub">${doneS ? `✓ Уже сделана${doneS.date ? ' ' + esc(fmtDate(doneS.date)) : ''}. Можно сделать ещё раз.` : 'Сними галочку с упражнения, если сегодня его не делаешь.'}</div>
       <button class="btn primary big" data-act="${isDraft ? 'open-log' : 'start'}" data-id="${w.id}">${icon('play', 'p')} ${isDraft ? 'Продолжить' : 'Начать тренировку'}</button></div></section>`;
   }
-  h += `<div class="row between" style="margin:22px 2px 12px"><div class="section-title" style="margin:0">План тренировки</div></div><div class="card tight">`;
+  h += `<div class="row between" style="margin:22px 2px 12px"><div><div class="section-title" style="margin:0">План тренировки</div><div class="tiny faint" style="margin-top:4px">Потяни за ⠿, чтобы поменять порядок</div></div></div><div class="card tight" data-sort="w:${w.id}">`;
   w.exIds.forEach((id, i) => {
     const ex = EX(id); if (!ex) return;
     if (i === 0) h += `<div class="cap">Главное упражнение</div>`;
@@ -806,7 +876,8 @@ SCREENS.workout = (scr) => {
     const st = exStats(id);
     const off = skip.has(id);
     const d = st.series.length > 1 ? st.toPrev : null;
-    h += `<div class="exrow ${off && !edit ? 'off' : ''}">
+    h += `<div class="exrow ${off && !edit ? 'off' : ''}" data-sort-idx="${i}">
+      <div class="drag" aria-label="Перетащить">⠿</div>
       <div class="thumb" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}>${bodySVG(exKeys(ex), 'auto', '', true)}</div>
       <div class="grow" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}><div class="row" style="gap:8px;flex-wrap:wrap"><span class="t">${esc(ex.name)}</span>${i === 0 ? '<span class="chip main">главное</span>' : ''}</div>
         <div class="s">${ex.sets ? ex.sets + ' ' + plural(ex.sets, 'подход', 'подхода', 'подходов') + ' × ' : ''}${esc(ex.reps || '')}</div>
@@ -848,7 +919,8 @@ SCREENS.log = () => {
   const editSeq = d.editingSessionId ? (S.sessions.find((s) => s.id === d.editingSessionId) || {}).seq : null;
   const rd = d.roundId ? RD(d.roundId) : d.newRound;
   let h = `<div class="card"><div class="row between"><div class="grow"><div class="eyebrow">${esc(roundLabel(rd))}</div><h2 class="display" style="font-size:30px;margin-top:8px">${esc(workoutName(d.workoutId))}</h2></div>
-    <label class="btn sm" style="position:relative">📅 ${d.date ? esc(fmtDate(d.date, true)) : 'без даты'}<input type="date" data-bind="draft-date" value="${d.date}" style="position:absolute;inset:0;opacity:0"></label></div></div>`;
+    <label class="btn sm" style="position:relative">📅 ${d.date ? esc(fmtDate(d.date, true)) : 'без даты'}<input type="date" data-bind="draft-date" value="${d.date}" style="position:absolute;inset:0;opacity:0"></label></div>
+    <button class="btn sm block" style="margin-top:12px" data-act="log-order">⇅ Поменять порядок упражнений</button></div>`;
   d.items.forEach((it, i) => {
     const ex = EX(it.exId); if (!ex) return;
     const { last, prev } = prevEntryFor(it.exId, editSeq);
@@ -1270,7 +1342,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.6.2';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1369,6 +1441,15 @@ ACT['set-add'] = (d) => {
   const lastW = it.sets.length ? it.sets[it.sets.length - 1].w : '';
   it.sets.push({ w: lastW, r: '' });
   save(); render(true);
+};
+ACT['log-order'] = () => {
+  const back = document.createElement('div');
+  back.className = 'modal-back';
+  back.innerHTML = `<div class="modal"><h2>Порядок упражнений</h2><p>Потяни за ⠿ вверх или вниз. Это порядок на сегодня; постоянный порядок меняется в плане тренировки.</p>
+    <div class="card tight sortbox" data-sort="log">${logOrderList()}</div><div class="btns"><button class="btn primary block" data-close>Готово</button></div></div>`;
+  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-close]')) back.remove(); });
+  document.body.appendChild(back);
+  initSortable(back);
 };
 ACT['set-ok'] = (d) => {
   const it = S.draft.items[d.i], s = it.sets[d.j], ex = EX(it.exId);
