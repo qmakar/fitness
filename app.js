@@ -1256,7 +1256,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.5.3';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1792,7 +1792,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 1;
+  fixVideos(st); st.vfix1 = 2;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2135,7 +2135,7 @@ function fixVideos(st) {
   return ch;
 }
 /* ================= boot ================= */
-if (!S.vfix1) { fixVideos(S); S.vfix1 = 1; save(); }
+if ((S.vfix1 || 0) < 2) { fixVideos(S); S.vfix1 = 2; save(); }
 if (S.draft) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
