@@ -978,6 +978,12 @@ function refreshProgress(i) {
   if (card) { card.classList.remove('done', 'part'); if (st) card.classList.add(st); }
   if (nb) { nb.className = 'exnum ' + st; nb.textContent = st === 'done' ? '✓' : String(+i + 1); }
 }
+/* время тренировки в дневник: сумма длительностей реальных тренировок за день */
+function syncDiaryTrain(date) {
+  if (!date) return;
+  const mins = S.sessions.filter((x) => x.date === date && x.duration > 0).reduce((a, x) => a + x.duration, 0);
+  if (mins > 0) { (S.diary[date] = S.diary[date] || {}).trainMin = mins; }
+}
 function setPH(it, j, ls) {
   const ph = { ...(ls[j] || ls[ls.length - 1] || {}) };
   const typedW = wAbove(it, j);
@@ -1123,6 +1129,10 @@ function dayGrade(iso, k, d, gc) {
     const diff = a - b, cut = (num(g.kcalChange) || 0) < 0, bulk = (num(g.kcalChange) || 0) > 0;
     const ok = cut ? diff <= 0.05 : bulk ? diff >= -0.05 : Math.abs(diff) <= 0.3;
     return { c: ok ? 'good' : 'bad', t: `среднее за 7 дней ${fmt(a, 1)} (${fmtSigned(diff, 1)} за неделю)` };
+  }
+  if (k === 'trainMin') {
+    const ss = S.sessions.filter((x) => x.date === iso && x.duration > 0 && x.workoutId);
+    if (ss.length) return { c: '', t: 'из тренировки: ' + ss.map((x) => shortW(WK(x.workoutId) || { name: workoutName(x.workoutId) })).join(', ') };
   }
   return { c: '', t: '' };
 }
@@ -1369,7 +1379,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.5';
+const APP_VERSION = '1.6.6';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1558,14 +1568,15 @@ ACT.finish = async () => {
   if (d.editingSessionId) {
     session = S.sessions.find((s) => s.id === d.editingSessionId);
     session.entries = entries;
+    const oldDate = session.date;
     session.date = d.date;
+    if (oldDate !== d.date) { syncDiaryTrain(oldDate); syncDiaryTrain(d.date); }
     if (d.resume) {
       const add = Math.round(activeMs(d) / 60000);
       const dur = (session.duration || 0) + add;
       if (add > 0 && dur <= 300) {
         session.duration = dur;
-        const day = (S.diary[d.date] = S.diary[d.date] || {});
-        day.trainMin = dur;
+        syncDiaryTrain(d.date);
       }
     }
   } else {
@@ -1581,7 +1592,7 @@ ACT.finish = async () => {
     S.sessions.push(session);
     if (session.duration) {
       const day = (S.diary[d.date] = S.diary[d.date] || {});
-      if (!num(day.trainMin)) day.trainMin = session.duration;
+      syncDiaryTrain(d.date);
     }
   }
   S.draft = null;
@@ -1986,11 +1997,13 @@ function importTrainings(ws, st, wsJ) {
     if (/^■?\s*запас/i.test(a)) { mode = 'pool'; continue; }
     const restEmpty = row.slice(1, 5).every((v) => v == null || v === '');
     const dataEmpty = cols.every(({ c }) => row[c] == null || row[c] === '');
-    if ((/тренировк/i.test(a) && restEmpty && dataEmpty) || a.startsWith('■')) {
+    const groupish = row.slice(1, 4).every((v) => v == null || v === '') && (dataEmpty || /^дата/i.test(String(row[4] ?? '')));
+    if ((/тренировк/i.test(a) && restEmpty && dataEmpty) || (/тренировк/i.test(a) && groupish) || a.startsWith('■')) {
       let name = a.replace(/^■\s*/, '');
       const m = name.match(/^(\d+)\s*тренировка$/i);
       if (m) name = 'Тренировка ' + m[1];
       cur = { id: uid(), name, exIds: [] };
+      Object.defineProperty(cur, '_row', { value: r, enumerable: false });
       st.workouts.push(cur);
       mode = 'w';
       continue;
@@ -2061,7 +2074,14 @@ function importTrainings(ws, st, wsJ) {
         if (!p.ok || fmtSets(p.sets) !== parts[0]) e.raw = parts[0];
         return e;
       });
-      st.sessions.push({ id: uid(), workoutId: wid, roundId: round.id, date: dateMap[(j + 1) + '|' + wname] || null, seq: ++seq, entries });
+      let date = dateMap[(j + 1) + '|' + wname] || null, duration = null;
+      const wObj = wid && st.workouts.find((w) => w.id === wid);
+      if (wObj && wObj._row != null) {
+        const cell = String((rows[wObj._row] || [])[c] ?? '');
+        const dm = cell.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/); if (dm) date = `${dm[3]}-${pad(dm[2])}-${pad(dm[1])}`;
+        const mm = cell.match(/(\d+)\s*мин/); if (mm) duration = +mm[1];
+      }
+      st.sessions.push({ id: uid(), workoutId: wid, roundId: round.id, date, duration, seq: ++seq, entries });
     }
   });
   st.seq = seq;
@@ -2186,7 +2206,12 @@ function exportXlsx() {
       aoa.push(row);
     };
     for (const w of S.workouts) {
-      aoa.push([/тренировк/i.test(w.name) ? w.name : '■ ' + w.name]);
+      const gr = [/тренировк/i.test(w.name) ? w.name : '■ ' + w.name, '', '', '', 'дата · время'];
+      for (const r of S.rounds) {
+        const ss = S.sessions.filter((x) => x.roundId === r.id && x.workoutId === w.id).sort((a, b) => a.seq - b.seq);
+        gr.push(ss.map((x) => [x.date ? x.date.split('-').reverse().join('.') : '', x.duration ? x.duration + ' мин' : ''].filter(Boolean).join(' · ')).filter(Boolean).join(' | '));
+      }
+      aoa.push(gr);
       w.exIds.filter(EX).forEach(exRow);
     }
     const poolIds = S.pool.filter(EX).concat(Object.keys(S.exercises).filter((id) => !S.pool.includes(id) && !S.workouts.some((w) => w.exIds.includes(id)) && historyOf(id).length));
