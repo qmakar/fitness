@@ -1350,7 +1350,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.6.4';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1941,7 +1941,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 3;
+  fixVideos(st); st.vfix1 = 4;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2276,6 +2276,7 @@ async function shareOrDownload(blob, filename) {
 function fixVideos(st) {
   if (typeof VIDEO_FIX === 'undefined') return false;
   let ch = false;
+  if (typeof RENAME_FIX !== 'undefined') for (const ex of Object.values(st.exercises || {})) for (const [re, nm] of RENAME_FIX) if (re.test(ex.name || '')) { ex.name = nm; ch = true; }
   for (const ex of Object.values(st.exercises || {})) {
     const n = String(ex.name || '').toLowerCase();
     const f = VIDEO_FIX.find((r) => r[0].test(n));
@@ -2284,7 +2285,7 @@ function fixVideos(st) {
   return ch;
 }
 /* ================= boot ================= */
-if ((S.vfix1 || 0) < 3) { fixVideos(S); S.vfix1 = 3; save(); }
+if ((S.vfix1 || 0) < 4) { fixVideos(S); S.vfix1 = 4; save(); }
 if (S.draft && !S.draft.pausedAt) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
