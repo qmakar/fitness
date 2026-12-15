@@ -742,7 +742,7 @@ function onReorder(key, from, to, list) {
 }
 function logOrderList() {
   return S.draft.items.map((it, i) => { const ex = EX(it.exId) || { name: '?' }; const n = it.sets.filter((x) => num(x.r) > 0).length;
-    return `<div class="exrow" data-sort-idx="${i}"><div class="drag" aria-label="Перетащить">⠿</div>${thumbHTML(ex, 'sm')}<div class="grow"><div class="t" style="font-size:16px">${esc(ex.name)}</div><div class="s">${n ? 'записано подходов: ' + n : 'ещё не делал'}</div></div></div>`; }).join('');
+    return `<div class="exrow" data-sort-idx="${i}"><div class="drag" aria-label="Перетащить">⠿</div><span class="exnum ${itemState(it)}">${itemState(it) === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="t" style="font-size:16px">${esc(ex.name)}</div><div class="s">${n ? 'записано подходов: ' + n : 'ещё не делал'}</div></div></div>`; }).join('');
 }
 
 /* ================= TABS ================= */
@@ -928,13 +928,15 @@ SCREENS.log = () => {
   const rd = d.roundId ? RD(d.roundId) : d.newRound;
   let h = `<div class="card"><div class="row between"><div class="grow"><div class="eyebrow">${esc(roundLabel(rd))}</div><h2 class="display" style="font-size:30px;margin-top:8px">${esc(workoutName(d.workoutId))}</h2></div>
     <label class="btn sm" style="position:relative">📅 ${d.date ? esc(fmtDate(d.date, true)) : 'без даты'}<input type="date" data-bind="draft-date" value="${d.date}" style="position:absolute;inset:0;opacity:0"></label></div>
-    <button class="btn sm block" style="margin-top:12px" data-act="log-order">⇅ Поменять порядок упражнений</button></div>`;
+    <button class="btn sm block" style="margin-top:12px" data-act="log-order">⇅ Поменять порядок упражнений</button></div>
+    <div class="wprog" id="wprog">${wprogHTML(d)}</div>`;
   d.items.forEach((it, i) => {
     const ex = EX(it.exId); if (!ex) return;
     const { last, prev } = prevEntryFor(it.exId, editSeq);
     const reps = ex.mode === 'reps';
     const ls = last ? last.e.sets : [];
-    h += `<div class="log-ex" id="it-${i}"><div class="head"><div class="row">${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
+    const st0 = itemState(it);
+    h += `<div class="log-ex ${st0}" id="it-${i}"><div class="head"><div class="row"><span class="exnum ${st0}" id="num-${i}">${st0 === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
       <div class="small muted">${esc([(ex.sets ? ex.sets + ' × ' : '') + (ex.reps || ''), ex.muscle].filter(Boolean).join(' · '))}${ex.video ? ` · <a href="${esc(ex.video)}" target="_blank" rel="noopener">▶ видео</a>` : ''}</div></div>
       <button class="icon-btn boxed" data-act="item-menu" data-i="${i}">⋯</button></div>${picsHTML(ex, 'sm')}</div>
       <div class="prev">${last ? `Прошлый раз <span class="faint">(${esc(whenText(last.s))})</span>: <b>${esc(entryText(last.e))}</b>` : '<span class="faint">Раньше не делал</span>'}
@@ -959,6 +961,23 @@ SCREENS.log = () => {
   const tm = d.editingSessionId && !d.resume ? '' : `<span class="timer" id="timer">${elapsed(d)}</span>`;
   return { title: d.editingSessionId && !d.resume ? 'Редактирование' : 'Тренировка', body: h, actions: `${tm}<button class="btn sm" data-act="pause">⏸ Пауза</button>` };
 };
+/* прогресс тренировки: упражнение сделано, когда записаны все его подходы */
+function itemState(it) { const n = it.sets.filter((x) => num(x.r) > 0).length; return n === 0 ? '' : n >= it.sets.length ? 'done' : 'part'; }
+function wprogHTML(d) {
+  const total = d.items.length, done = d.items.filter((it) => itemState(it) === 'done').length;
+  const sets = d.items.reduce((a, it) => a + it.sets.length, 0), setsDone = d.items.reduce((a, it) => a + it.sets.filter((x) => num(x.r) > 0).length, 0);
+  const nextI = d.items.findIndex((it) => itemState(it) !== 'done');
+  return `<div class="row between"><b>Упражнений: ${done} из ${total}</b><span class="muted small">подходов ${setsDone}/${sets}</span></div>
+    <div class="wbar">${d.items.map((it, i) => `<i class="${itemState(it)}" data-act="goto-item" data-i="${i}"></i>`).join('')}</div>
+    ${nextI >= 0 ? `<div class="tiny muted" data-act="goto-item" data-i="${nextI}" style="margin-top:6px">Дальше: <b>${nextI + 1}. ${esc((EX(d.items[nextI].exId) || {}).name || '')}</b> ›</div>` : '<div class="tiny up" style="margin-top:6px">✓ Все упражнения сделаны — можно завершать</div>'}`;
+}
+function refreshProgress(i) {
+  const d = S.draft; if (!d) return;
+  const w = document.getElementById('wprog'); if (w) w.innerHTML = wprogHTML(d);
+  const it = d.items[i], st = itemState(it), card = document.getElementById('it-' + i), nb = document.getElementById('num-' + i);
+  if (card) { card.classList.remove('done', 'part'); if (st) card.classList.add(st); }
+  if (nb) { nb.className = 'exnum ' + st; nb.textContent = st === 'done' ? '✓' : String(+i + 1); }
+}
 function setPH(it, j, ls) {
   const ph = { ...(ls[j] || ls[ls.length - 1] || {}) };
   const typedW = wAbove(it, j);
@@ -1350,7 +1369,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.4';
+const APP_VERSION = '1.6.5';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1450,6 +1469,7 @@ ACT['set-add'] = (d) => {
   it.sets.push({ w: lastW, r: '' });
   save(); render(true);
 };
+ACT['goto-item'] = (d) => { const c = document.getElementById('it-' + d.i); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 150, behavior: 'smooth' }); };
 ACT['log-order'] = () => {
   const back = document.createElement('div');
   back.className = 'modal-back';
@@ -1803,6 +1823,7 @@ document.addEventListener('input', (e) => {
     if (dl) dl.innerHTML = deltaLine(it, ex, last);
     const row = document.getElementById(`set-${el.dataset.i}-${el.dataset.j}`);
     if (row) row.classList.toggle('ok', num(it.sets[el.dataset.j].r) > 0);
+    refreshProgress(el.dataset.i);
     save();
     if (el.dataset.k === 'w') {
       const ls = last ? last.e.sets : [];

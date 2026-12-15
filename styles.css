@@ -307,3 +307,13 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 [data-sort-idx] { transition: transform .15s ease; background: inherit; position: relative; }
 [data-sort-idx].dragging { transition: none; z-index: 5; background: var(--card-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .55); border-radius: 14px; }
 .modal [data-sort-idx] { background: var(--card); }
+/* прогресс тренировки */
+.wprog { position: sticky; top: calc(var(--safe-top) + 58px); z-index: 15; background: rgba(21, 22, 26, .95); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; margin-bottom: 14px; }
+.wbar { display: flex; gap: 4px; margin-top: 9px; }
+.wbar i { flex: 1; height: 8px; border-radius: 4px; background: #2c2d34; }
+.wbar i.part { background: color-mix(in srgb, var(--accent) 45%, #2c2d34); }
+.wbar i.done { background: var(--accent); }
+.exnum { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--card-2); border: 1.5px solid var(--line); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.exnum.part { border-color: var(--accent); color: var(--accent); }
+.exnum.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.log-ex.done { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
