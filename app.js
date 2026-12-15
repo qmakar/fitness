@@ -936,7 +936,7 @@ SCREENS.log = () => {
     const reps = ex.mode === 'reps';
     const ls = last ? last.e.sets : [];
     const st0 = itemState(it);
-    h += `<div class="log-ex ${st0}" id="it-${i}"><div class="head"><div class="row"><span class="exnum ${st0}" id="num-${i}">${st0 === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
+    h += `<div class="log-ex ${st0}" id="it-${i}"><div class="head"><div class="row"><span class="exnum ${st0}" id="num-${i}" style="${numStyle(it)}">${st0 === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
       <div class="small muted">${esc([(ex.sets ? ex.sets + ' × ' : '') + (ex.reps || ''), ex.muscle].filter(Boolean).join(' · '))}${ex.video ? ` · <a href="${esc(ex.video)}" target="_blank" rel="noopener">▶ видео</a>` : ''}</div></div>
       <button class="icon-btn boxed" data-act="item-menu" data-i="${i}">⋯</button></div>${picsHTML(ex, 'sm')}</div>
       <div class="prev">${last ? `Прошлый раз <span class="faint">(${esc(whenText(last.s))})</span>: <b>${esc(entryText(last.e))}</b>` : '<span class="faint">Раньше не делал</span>'}
@@ -963,12 +963,16 @@ SCREENS.log = () => {
 };
 /* прогресс тренировки: упражнение сделано, когда записаны все его подходы */
 function itemState(it) { const n = it.sets.filter((x) => num(x.r) > 0).length; return n === 0 ? '' : n >= it.sets.length ? 'done' : 'part'; }
+function itemFrac(it) { return it.sets.length ? Math.min(1, it.sets.filter((x) => num(x.r) > 0).length / it.sets.length) : 0; }
+/* цвет по доле сделанных подходов: 0 — серый, дальше всё ярче, все подходы — полный цвет */
+function fracStyle(it) { const f = itemFrac(it); return f ? `background:color-mix(in srgb, var(--accent) ${Math.round(18 + f * 82)}%, #2c2d34)` : ''; }
+function numStyle(it) { const f = itemFrac(it); if (!f || f >= 1) return ''; const p = Math.round(18 + f * 82); return `background:color-mix(in srgb, var(--accent) ${p}%, var(--card-2));border-color:var(--accent);color:${p > 55 ? 'var(--accent-ink)' : 'var(--text)'}`; }
 function wprogHTML(d) {
   const total = d.items.length, done = d.items.filter((it) => itemState(it) === 'done').length;
   const sets = d.items.reduce((a, it) => a + it.sets.length, 0), setsDone = d.items.reduce((a, it) => a + it.sets.filter((x) => num(x.r) > 0).length, 0);
   const nextI = d.items.findIndex((it) => itemState(it) !== 'done');
   return `<div class="row between"><b>Упражнений: ${done} из ${total}</b><span class="muted small">подходов ${setsDone}/${sets}</span></div>
-    <div class="wbar">${d.items.map((it, i) => `<i class="${itemState(it)}" data-act="goto-item" data-i="${i}"></i>`).join('')}</div>
+    <div class="wbar">${d.items.map((it, i) => `<i style="${fracStyle(it)}" data-act="goto-item" data-i="${i}"></i>`).join('')}</div>
     ${nextI >= 0 ? `<div class="tiny muted" data-act="goto-item" data-i="${nextI}" style="margin-top:6px">Дальше: <b>${nextI + 1}. ${esc((EX(d.items[nextI].exId) || {}).name || '')}</b> ›</div>` : '<div class="tiny up" style="margin-top:6px">✓ Все упражнения сделаны — можно завершать</div>'}`;
 }
 function refreshProgress(i) {
@@ -976,7 +980,7 @@ function refreshProgress(i) {
   const w = document.getElementById('wprog'); if (w) w.innerHTML = wprogHTML(d);
   const it = d.items[i], st = itemState(it), card = document.getElementById('it-' + i), nb = document.getElementById('num-' + i);
   if (card) { card.classList.remove('done', 'part'); if (st) card.classList.add(st); }
-  if (nb) { nb.className = 'exnum ' + st; nb.textContent = st === 'done' ? '✓' : String(+i + 1); }
+  if (nb) { nb.className = 'exnum ' + st; nb.textContent = st === 'done' ? '✓' : String(+i + 1); nb.style.cssText = numStyle(it); }
 }
 /* время тренировки в дневник: сумма длительностей реальных тренировок за день */
 function syncDiaryTrain(date) {
@@ -1379,7 +1383,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.6';
+const APP_VERSION = '1.6.7';
 
 /* ================= actions ================= */
 const ACT = {};
