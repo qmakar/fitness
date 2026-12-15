@@ -702,10 +702,15 @@ TABS.train = () => {
   let h = '';
   if (S.draft) {
     const d = S.draft;
-    h += `<section class="hero">${heroArt(workoutKeys(WK(d.workoutId) || { exIds: d.items.map((x) => x.exId) }))}<div class="hero-in"><div class="eyebrow">${d.editingSessionId ? 'Редактирование' : 'Идёт тренировка'}</div>
-      <h2 class="display">${esc(workoutName(d.workoutId))}</h2><div class="hstats"><span>${icon('dumbbell')} ${d.items.length} упр.</span>${d.editingSessionId ? '' : `<span>${icon('clock')} ${elapsed(d.startedAt)}</span>`}</div>
-      <div class="hsub"></div><button class="btn primary big" data-act="open-log">${icon('play', 'p')} Продолжить</button></div></section>`;
+    const doneSets = d.items.reduce((a, it) => a + it.sets.filter((x) => num(x.r) > 0).length, 0);
+    h += `<section class="hero">${heroArt(workoutKeys(WK(d.workoutId) || { exIds: d.items.map((x) => x.exId) }))}<div class="hero-in"><div class="eyebrow">${d.pausedAt ? 'Тренировка на паузе' : d.editingSessionId && !d.resume ? 'Редактирование' : 'Идёт тренировка'}</div>
+      <h2 class="display">${esc(workoutName(d.workoutId))}</h2><div class="hstats"><span>${icon('layers')} записано ${doneSets} ${plural(doneSets, 'подход', 'подхода', 'подходов')}</span>${d.editingSessionId && !d.resume ? '' : `<span>${icon('clock')} ${elapsed(d)}</span>`}</div>
+      <div class="hsub">Всё записанное сохранено. Продолжай с того же места.</div><button class="btn primary big" data-act="open-log">${icon('play', 'p')} Продолжить тренировку</button>
+      <button class="btn ghost block" style="margin-top:8px" data-act="finish">✓ Завершить</button></div></section>`;
   } else if (next) {
+    const todays = S.sessions.filter((x) => x.date === todayISO() && x.workoutId).sort((a, b) => b.seq - a.seq)[0];
+    if (todays) h += `<div class="card"><div class="nextline"><div class="ib">✓</div><div class="grow"><div class="muted small">Сегодня завершена</div><div style="font-weight:750;font-size:18px">${esc(workoutName(todays.workoutId))}</div></div></div>
+      <button class="btn block" style="margin-top:12px" data-act="edit-session" data-id="${todays.id}" data-resume="1">▶ Открыть и дописать</button></div>`;
     const skip = new Set(S.skip[next.id] || []);
     const exs = next.exIds.filter((id) => EX(id) && !skip.has(id));
     const main = EX(exs[0]);
@@ -868,14 +873,16 @@ SCREENS.log = () => {
       <div class="delta" id="delta-${i}">${deltaLine(it, ex, last)}</div></div>`;
   });
   h += `<button class="btn block" data-act="item-add">+ Добавить упражнение</button><div class="spacer"></div>
-    <button class="btn good block" data-act="finish">✓ ${d.editingSessionId ? 'Сохранить изменения' : 'Завершить тренировку'}</button><div class="spacer"></div>
+    <button class="btn block" data-act="pause">⏸ Поставить на паузу — допишу позже</button><div class="spacer"></div>
+    <button class="btn good block" data-act="finish">✓ ${d.editingSessionId && !d.resume ? 'Сохранить изменения' : 'Завершить тренировку'}</button><div class="spacer"></div>
     <button class="btn block danger ghost" data-act="discard">${d.editingSessionId ? 'Отменить изменения' : 'Отменить тренировку'}</button>
-    <p class="tiny faint" style="text-align:center">Серые цифры — прошлый раз. Если вес не вписан, берётся вес предыдущего подхода.</p>`;
-  const tm = d.editingSessionId ? '' : `<span class="timer" id="timer">${elapsed(d.startedAt)}</span>`;
-  return { title: d.editingSessionId ? 'Редактирование' : 'Тренировка', body: h, actions: `${tm}<button class="btn sm primary" data-act="finish">Готово</button>` };
+    <p class="tiny faint" style="text-align:center">Всё, что вписано, сохраняется сразу — можно выйти из приложения и вернуться. Серые цифры — прошлый раз. Если вес не вписан, берётся вес предыдущего подхода.</p>`;
+  const tm = d.editingSessionId && !d.resume ? '' : `<span class="timer" id="timer">${elapsed(d)}</span>`;
+  return { title: d.editingSessionId && !d.resume ? 'Редактирование' : 'Тренировка', body: h, actions: `${tm}<button class="btn sm" data-act="pause">⏸ Пауза</button>` };
 };
 function wAbove(it, j) { for (let k = j - 1; k >= 0; k--) { const w = num(it.sets[k].w); if (w != null) return w; } return null; }
-function elapsed(t) { const m = Math.floor((Date.now() - t) / 60000); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; }
+function activeMs(d) { return (d.pausedAt || Date.now()) - d.startedAt - (d.pausedMs || 0); }
+function elapsed(t) { const m = Math.floor((typeof t === 'object' ? activeMs(t) : Date.now() - t) / 60000); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; }
 function deltaLine(it, ex, last) {
   const sets = itemSets(it, ex);
   if (!sets.length) return '';
@@ -887,7 +894,7 @@ function deltaLine(it, ex, last) {
   if (pm == null) return `<span class="muted">${label}: <b>${fmt(m)}</b> ${u}</span>`;
   return `<span class="muted">${label}: ${fmt(pm)} → <b>${fmt(m)}</b> ${u}</span> ${deltaChip(m / pm - 1)}`;
 }
-setInterval(() => { const t = document.getElementById('timer'); if (t && S.draft) t.textContent = elapsed(S.draft.startedAt); }, 20000);
+setInterval(() => { const t = document.getElementById('timer'); if (t && S.draft) t.textContent = elapsed(S.draft); }, 20000);
 
 /* ----- Сессия (просмотр) ----- */
 SCREENS.session = (scr) => {
@@ -1256,7 +1263,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.5.4';
+const APP_VERSION = '1.6.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1266,13 +1273,19 @@ ACT.dchart = (d) => { UI.dChart = d.v; render(true); };
 ACT.drange = (d) => { UI.dRange = d.v === 'all' ? 'all' : +d.v; render(true); };
 ACT['dday-today'] = () => { UI.diaryDate = todayISO(); render(true); };
 ACT['diary-more'] = () => { UI.diaryDays = (UI.diaryDays || 30) + 30; render(true); };
-ACT.back = () => back();
+ACT.back = () => { const top = UI.stack[UI.stack.length - 1]; if (top && top.type === 'log' && S.draft) return ACT.pause(); back(); };
 ACT.tab = (d) => { if (d.tab === 'diary') UI.diaryDate = todayISO(); setTab(d.tab); };
 ACT.settings = () => go({ type: 'settings' });
 ACT['open-workout'] = (d) => go({ type: 'workout', id: d.id });
 ACT['open-ex'] = (d) => go({ type: 'exercise', id: d.id });
 ACT['open-session'] = (d) => go({ type: 'session', id: d.id });
-ACT['open-log'] = () => go({ type: 'log' });
+ACT['open-log'] = () => { const d = S.draft; if (d && d.pausedAt) { d.pausedMs = (d.pausedMs || 0) + (Date.now() - d.pausedAt); d.pausedAt = null; save(); } go({ type: 'log' }); };
+ACT.pause = () => {
+  const d = S.draft; if (!d) return;
+  if (!d.pausedAt) d.pausedAt = Date.now();
+  save(); UI.stack = []; UI.tab = 'train'; render(); window.scrollTo(0, 0);
+  toast('Тренировка на паузе — всё сохранено');
+};
 ACT.pics = (d) => {
   const ex = EX(d.id);
   const r = imgRule(ex);
@@ -1388,6 +1401,12 @@ ACT.discard = async () => {
 };
 ACT.finish = async () => {
   const d = S.draft;
+  if (!d) return;
+  const a0 = await ask(d.editingSessionId && !d.resume ? 'Сохранить изменения?' : 'Завершить тренировку?', d.editingSessionId && !d.resume ? '' : 'Если ещё будешь делать подходы — лучше поставь на паузу. Завершённую тренировку тоже можно открыть и дописать.', [
+    { label: d.editingSessionId && !d.resume ? 'Сохранить' : '✓ Да, завершить', value: 'fin', cls: 'good' }, { label: '⏸ Нет, на паузу', value: 'pause' }, { label: 'Вернуться к тренировке', value: null, cls: 'ghost' }]);
+  if (a0 === 'pause') return ACT.pause();
+  if (a0 !== 'fin') return;
+  if (d.pausedAt) { d.pausedMs = (d.pausedMs || 0) + (Date.now() - d.pausedAt); d.pausedAt = null; }
   const entries = [];
   for (const it of d.items) {
     const ex = EX(it.exId);
@@ -1411,6 +1430,15 @@ ACT.finish = async () => {
     session = S.sessions.find((s) => s.id === d.editingSessionId);
     session.entries = entries;
     session.date = d.date;
+    if (d.resume) {
+      const add = Math.round(activeMs(d) / 60000);
+      const dur = (session.duration || 0) + add;
+      if (add > 0 && dur <= 300) {
+        session.duration = dur;
+        const day = (S.diary[d.date] = S.diary[d.date] || {});
+        day.trainMin = dur;
+      }
+    }
   } else {
     let roundId = d.roundId;
     if (!roundId || !RD(roundId)) {
@@ -1419,7 +1447,7 @@ ACT.finish = async () => {
       S.rounds.push(r);
       roundId = r.id;
     }
-    const dur = Math.round((Date.now() - d.startedAt) / 60000);
+    const dur = Math.round(activeMs(d) / 60000);
     session = { id: uid(), workoutId: d.workoutId, roundId, date: d.date, seq: nextSeq(), entries, duration: dur >= 5 && dur <= 300 ? dur : null };
     S.sessions.push(session);
     if (session.duration) {
@@ -1446,8 +1474,11 @@ ACT.finish = async () => {
   back.className = 'modal-back';
   back.innerHTML = `<div class="modal"><h2>💪 Тренировка сохранена</h2><p>${esc(workoutName(session.workoutId))} · ${esc(fmtDate(session.date, true))}${session.duration ? ' · ' + session.duration + ' мин' : ''}<br>Прогресс: ▲ ${up} · ▼ ${down} · = ${lines.length - up - down}</p>
     <div class="card tight">${lines.map((l) => `<div class="li"><div class="grow"><div class="t small">${esc(l.name)}</div><div class="s mono">${esc(l.txt)}</div></div><div class="r">${l.ch != null ? deltaChip(l.ch) : '<span class="tiny faint">новое</span>'}</div></div>`).join('')}</div>
-    <div class="btns"><button class="btn primary block" data-close>Отлично</button></div></div>`;
-  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-close]')) back.remove(); });
+    <div class="btns"><button class="btn primary block" data-close>Отлично</button><button class="btn block" data-resume>Ой, ещё не всё — открыть и дописать</button></div></div>`;
+  back.addEventListener('click', (e) => {
+    if (e.target.closest('[data-resume]')) { back.remove(); ACT['edit-session']({ id: session.id, resume: '1' }); return; }
+    if (e.target === back || e.target.closest('[data-close]')) back.remove();
+  });
   document.body.appendChild(back);
 };
 ACT['edit-session'] = async (d) => {
@@ -1456,12 +1487,18 @@ ACT['edit-session'] = async (d) => {
     if (!ok) return;
   }
   const s = S.sessions.find((x) => x.id === d.id);
+  const w0 = WK(s.workoutId);
   S.draft = {
-    workoutId: s.workoutId, roundId: s.roundId, newRound: null, date: s.date || todayISO(), startedAt: Date.now(), editingSessionId: s.id,
+    workoutId: s.workoutId, roundId: s.roundId, newRound: null, date: s.date || todayISO(), startedAt: Date.now(), editingSessionId: s.id, resume: !!d.resume,
     items: s.entries.map((e) => ({ exId: e.exId, raw: e.raw || null, origSets: e.sets, sets: e.sets.length ? e.sets.map((x) => ({ w: x.w != null ? inVal(x.w) : '', r: String(x.r) })) : [{ w: '', r: '' }] })),
   };
   if (!s.date) S.draft.date = '';
+  if (d.resume && w0) {
+    const have = new Set(S.draft.items.map((x) => x.exId)), skip = new Set(S.skip[w0.id] || []);
+    for (const id of w0.exIds) if (EX(id) && !have.has(id) && !skip.has(id)) S.draft.items.push({ exId: id, sets: Array.from({ length: num(EX(id).sets) || 3 }, () => ({ w: '', r: '' })) });
+  }
   save();
+  UI.stack = [];
   go({ type: 'log' });
 };
 ACT['delete-session'] = async (d) => {
@@ -1655,6 +1692,7 @@ document.addEventListener('input', (e) => {
     const dl = document.getElementById('delta-' + el.dataset.i);
     const last = prevEntryFor(it.exId, editSeq).last;
     if (dl) dl.innerHTML = deltaLine(it, ex, last);
+    save();
     if (el.dataset.k === 'w') {
       const ls = last ? last.e.sets : [];
       document.querySelectorAll(`#it-${el.dataset.i} input[data-k="w"]`).forEach((inp) => {
@@ -2136,7 +2174,7 @@ function fixVideos(st) {
 }
 /* ================= boot ================= */
 if ((S.vfix1 || 0) < 3) { fixVideos(S); S.vfix1 = 3; save(); }
-if (S.draft) UI.stack = [{ type: 'log' }];
+if (S.draft && !S.draft.pausedAt) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // автообновление: при каждом открытии приложения проверяем новую версию и перезапускаемся на неё
