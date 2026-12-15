@@ -965,8 +965,14 @@ SCREENS.log = () => {
 function itemState(it) { const n = it.sets.filter((x) => num(x.r) > 0).length; return n === 0 ? '' : n >= it.sets.length ? 'done' : 'part'; }
 function itemFrac(it) { return it.sets.length ? Math.min(1, it.sets.filter((x) => num(x.r) > 0).length / it.sets.length) : 0; }
 /* цвет по доле сделанных подходов: 0 — серый, дальше всё ярче, все подходы — полный цвет */
-function fracStyle(it) { const f = itemFrac(it); return f ? `background:color-mix(in srgb, var(--accent) ${Math.round(18 + f * 82)}%, #2c2d34)` : ''; }
-function numStyle(it) { const f = itemFrac(it); if (!f || f >= 1) return ''; const p = Math.round(18 + f * 82); return `background:color-mix(in srgb, var(--accent) ${p}%, var(--card-2));border-color:var(--accent);color:${p > 55 ? 'var(--accent-ink)' : 'var(--text)'}`; }
+const fracPct = (f) => Math.round(f >= 1 ? 100 : 8 + f * f * 72); // 1/3 → ~16%, 1/2 → ~26%, 2/3 → ~40%, всё → 100%
+function fracStyle(it) {
+  const f = itemFrac(it); if (!f) return '';
+  const c = `color-mix(in srgb, var(--accent) ${fracPct(f)}%, #2c2d34)`;
+  // заливка слева направо на долю подходов, яркость тоже растёт
+  return f >= 1 ? 'background:var(--accent)' : `background:linear-gradient(to right, ${c} ${Math.round(f * 100)}%, #2c2d34 ${Math.round(f * 100)}%)`;
+}
+function numStyle(it) { const f = itemFrac(it); if (!f || f >= 1) return ''; const p = fracPct(f); return `background:color-mix(in srgb, var(--accent) ${p}%, var(--card-2));border-color:var(--accent);color:${p > 55 ? 'var(--accent-ink)' : 'var(--text)'}`; }
 function wprogHTML(d) {
   const total = d.items.length, done = d.items.filter((it) => itemState(it) === 'done').length;
   const sets = d.items.reduce((a, it) => a + it.sets.length, 0), setsDone = d.items.reduce((a, it) => a + it.sets.filter((x) => num(x.r) > 0).length, 0);
@@ -1383,7 +1389,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.7';
+const APP_VERSION = '1.6.8';
 
 /* ================= actions ================= */
 const ACT = {};
