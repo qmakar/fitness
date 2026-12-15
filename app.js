@@ -727,7 +727,15 @@ function moveItem(arr, from, to) { const [x] = arr.splice(from, 1); arr.splice(t
 function onReorder(key, from, to, list) {
   if (key.startsWith('w:')) { const w = WK(key.slice(2)); if (w) { moveItem(w.exIds, from, to); save(); render(true); } }
   else if (key === 'log' && S.draft) {
-    moveItem(S.draft.items, from, to); save();
+    moveItem(S.draft.items, from, to);
+    // и навсегда в программе: упражнения тренировки занимают те же места, но в новом порядке
+    const w = WK(S.draft.workoutId);
+    if (w) {
+      const inDraft = S.draft.items.map((x) => x.exId).filter((id) => w.exIds.includes(id));
+      const slots = w.exIds.map((id, k) => (inDraft.includes(id) ? k : -1)).filter((k) => k >= 0);
+      slots.forEach((k, n) => { w.exIds[k] = inDraft[n]; });
+    }
+    save();
     const m = list.closest('.modal-back'); if (m) { m.querySelector('.sortbox').innerHTML = logOrderList(); initSortable(m); }
     render(true);
   }
@@ -1342,7 +1350,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.6.3';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1445,7 +1453,7 @@ ACT['set-add'] = (d) => {
 ACT['log-order'] = () => {
   const back = document.createElement('div');
   back.className = 'modal-back';
-  back.innerHTML = `<div class="modal"><h2>Порядок упражнений</h2><p>Потяни за ⠿ вверх или вниз. Это порядок на сегодня; постоянный порядок меняется в плане тренировки.</p>
+  back.innerHTML = `<div class="modal"><h2>Порядок упражнений</h2><p>Потяни за ⠿ вверх или вниз. Новый порядок запомнится и в следующие разы.</p>
     <div class="card tight sortbox" data-sort="log">${logOrderList()}</div><div class="btns"><button class="btn primary block" data-close>Готово</button></div></div>`;
   back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-close]')) back.remove(); });
   document.body.appendChild(back);
