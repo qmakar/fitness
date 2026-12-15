@@ -861,25 +861,32 @@ SCREENS.log = () => {
       ${prev ? `<div class="small faint" style="margin-top:2px">До этого (${esc(whenText(prev.s))}): ${esc(entryText(prev.e))}</div>` : ''}</div>
       ${it.raw && !it.sets.some((s) => s.r !== '') ? `<div class="small faint" style="padding:8px 14px 0">Запись из таблицы: <b>${esc(it.raw)}</b></div>` : ''}
       <div class="sets">${it.sets.map((s, j) => {
-        const ph = { ...(ls[j] || ls[ls.length - 1] || {}) };
-        const typedW = wAbove(it, j);
-        if (typedW != null) ph.w = typedW;
-        return `<div class="set ${reps ? 'reps-only' : ''}"><span class="n">${j + 1}</span>
+        const ph = setPH(it, j, ls);
+        const ok = num(s.r) > 0;
+        return `<div class="set ${reps ? 'reps-only' : ''} ${ok ? 'ok' : ''}" id="set-${i}-${j}"><span class="n">${j + 1}</span>
           ${reps ? '' : `<input class="inp" inputmode="decimal" enterkeyhint="next" placeholder="${ph.w != null ? esc(inVal(ph.w)) : 'кг'}" value="${esc(s.w)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="w"><span class="x">×</span>`}
           <input class="inp" inputmode="numeric" enterkeyhint="next" placeholder="${ph.r != null ? esc(ph.r) : 'повт'}" value="${esc(s.r)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="r">
-          <button class="del" data-act="set-del" data-i="${i}" data-j="${j}" aria-label="Удалить подход">✕</button></div>`;
+          <button class="okbtn" data-act="set-ok" data-i="${i}" data-j="${j}" aria-label="Подход сделан">✓</button></div>`;
       }).join('')}</div>
-      <div class="log-foot"><button class="btn sm" data-act="set-add" data-i="${i}">+ Подход</button>${last && last.e.sets.length ? `<button class="btn sm" data-act="copy-last" data-i="${i}">↺ Как в прошлый раз</button>` : ''}</div>
+      <div class="log-foot"><button class="btn sm" data-act="set-add" data-i="${i}">+ Подход</button>${it.sets.length > 1 ? `<button class="btn sm" data-act="set-del" data-i="${i}" data-j="${it.sets.length - 1}">− Подход</button>` : ''}${last && last.e.sets.length ? `<button class="btn sm" data-act="copy-last" data-i="${i}">↺ Как в прошлый раз</button>` : ''}</div>
       <div class="delta" id="delta-${i}">${deltaLine(it, ex, last)}</div></div>`;
   });
   h += `<button class="btn block" data-act="item-add">+ Добавить упражнение</button><div class="spacer"></div>
     <button class="btn block" data-act="pause">⏸ Поставить на паузу — допишу позже</button><div class="spacer"></div>
     <button class="btn good block" data-act="finish">✓ ${d.editingSessionId && !d.resume ? 'Сохранить изменения' : 'Завершить тренировку'}</button><div class="spacer"></div>
     <button class="btn block danger ghost" data-act="discard">${d.editingSessionId ? 'Отменить изменения' : 'Отменить тренировку'}</button>
-    <p class="tiny faint" style="text-align:center">Всё, что вписано, сохраняется сразу — можно выйти из приложения и вернуться. Серые цифры — прошлый раз. Если вес не вписан, берётся вес предыдущего подхода.</p>`;
+    <p class="tiny faint" style="text-align:center">Всё, что вписано, сохраняется сразу — можно выйти из приложения и вернуться. Серые цифры — прошлый раз. Сделал так же — просто нажми ✓, подход запишется с этими цифрами. Отличалось — впиши только то, что изменилось.</p>`;
   const tm = d.editingSessionId && !d.resume ? '' : `<span class="timer" id="timer">${elapsed(d)}</span>`;
   return { title: d.editingSessionId && !d.resume ? 'Редактирование' : 'Тренировка', body: h, actions: `${tm}<button class="btn sm" data-act="pause">⏸ Пауза</button>` };
 };
+function setPH(it, j, ls) {
+  const ph = { ...(ls[j] || ls[ls.length - 1] || {}) };
+  const typedW = wAbove(it, j);
+  if (typedW != null) ph.w = typedW;
+  // повторы: если в этом подходе пусто — берём из прошлого раза, иначе из подхода выше
+  if (ph.r == null) for (let k = j - 1; k >= 0; k--) { const r = num(it.sets[k].r); if (r != null) { ph.r = r; break; } }
+  return ph;
+}
 function wAbove(it, j) { for (let k = j - 1; k >= 0; k--) { const w = num(it.sets[k].w); if (w != null) return w; } return null; }
 function activeMs(d) { return (d.pausedAt || Date.now()) - d.startedAt - (d.pausedMs || 0); }
 function elapsed(t) { const m = Math.floor((typeof t === 'object' ? activeMs(t) : Date.now() - t) / 60000); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; }
@@ -1263,7 +1270,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1361,6 +1368,19 @@ ACT['set-add'] = (d) => {
   const it = S.draft.items[d.i];
   const lastW = it.sets.length ? it.sets[it.sets.length - 1].w : '';
   it.sets.push({ w: lastW, r: '' });
+  save(); render(true);
+};
+ACT['set-ok'] = (d) => {
+  const it = S.draft.items[d.i], s = it.sets[d.j], ex = EX(it.exId);
+  const editSeq = S.draft.editingSessionId ? (S.sessions.find((x) => x.id === S.draft.editingSessionId) || {}).seq : null;
+  const { last } = prevEntryFor(it.exId, editSeq);
+  if (num(s.r) > 0) { // уже записан — снять отметку
+    s.r = ''; save(); render(true); return;
+  }
+  const ph = setPH(it, +d.j, last ? last.e.sets : []);
+  if (ph.r == null) { toast('Впиши повторы — в прошлый раз этого подхода не было'); return; }
+  s.r = String(ph.r);
+  if (ex.mode !== 'reps' && (s.w === '' || s.w == null) && ph.w != null) s.w = inVal(ph.w);
   save(); render(true);
 };
 ACT['set-del'] = (d) => { S.draft.items[d.i].sets.splice(d.j, 1); save(); render(true); };
@@ -1692,6 +1712,8 @@ document.addEventListener('input', (e) => {
     const dl = document.getElementById('delta-' + el.dataset.i);
     const last = prevEntryFor(it.exId, editSeq).last;
     if (dl) dl.innerHTML = deltaLine(it, ex, last);
+    const row = document.getElementById(`set-${el.dataset.i}-${el.dataset.j}`);
+    if (row) row.classList.toggle('ok', num(it.sets[el.dataset.j].r) > 0);
     save();
     if (el.dataset.k === 'w') {
       const ls = last ? last.e.sets : [];
