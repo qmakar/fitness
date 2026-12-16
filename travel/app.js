@@ -180,8 +180,8 @@ function initMap() {
       projection: { type: S.settings.globe ? 'globe' : 'mercator' },
       sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] },
       sources: {
-        countries: { type: 'geojson', data: WORLD, promoteId: 'id', tolerance: 0.2 },
-        regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
+        countries: { type: 'geojson', data: WORLD, promoteId: 'id', tolerance: 0.2, buffer: 256 },
+        regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id', buffer: 256 },
         cborders: { type: 'geojson', data: outlines(WORLD), promoteId: 'id', tolerance: 0.2 },
         small: { type: 'geojson', data: smallPoints(), promoteId: 'id' },
         rborders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
@@ -193,7 +193,7 @@ function initMap() {
           id: 'land', type: 'fill', source: 'countries', paint: {
             'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], LAND],
             'fill-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.35, 1],
-            'fill-antialias': true,
+            'fill-antialias': false,
           }
         },
         { id: 'borders', type: 'line', source: 'cborders', paint: { 'line-color': BORDER, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1] } },
