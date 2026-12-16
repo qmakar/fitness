@@ -132,13 +132,13 @@ function outlines(fc) {
     return { type: 'Feature', properties: { id: f.properties.id }, geometry: { type: 'MultiLineString', coordinates: lines } };
   }) };
 }
-/* Совсем маленькие страны (меньше ~12 тыс. км²) — точки в центре, чтобы не терялись на карте */
+/* Совсем маленькие страны (меньше 3 тыс. км², плюс россыпи островов) — точки в центре, чтобы не терялись на карте */
 const SMALL = new Set();
 function smallPoints() {
   const fs = [];
   for (const id in META) {
     const m = META[id];
-    if (!FEAT[id] || id === 'AQ' || !(m.a < 12000)) continue;
+    if (!FEAT[id] || id === 'AQ' || !(m.a < 3000 || id === 'PF' || id === 'CV')) continue;
     SMALL.add(id);
     fs.push({ type: 'Feature', properties: { id }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });
   }
@@ -184,6 +184,7 @@ function initMap() {
         regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id', buffer: 256 },
         cborders: { type: 'geojson', data: outlines(WORLD), promoteId: 'id', tolerance: 0.2 },
         small: { type: 'geojson', data: smallPoints(), promoteId: 'id' },
+        vregions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, buffer: 256 },
         rborders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
         places: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       },
@@ -196,6 +197,8 @@ function initMap() {
             'fill-antialias': false,
           }
         },
+        { id: 'vreg-fill', type: 'fill', source: 'vregions', layout: { visibility: 'none' }, paint: { 'fill-color': ['get', 'col'], 'fill-antialias': false } },
+        { id: 'vreg-line', type: 'line', source: 'vregions', layout: { visibility: 'none' }, paint: { 'line-color': 'rgba(255,255,255,0.25)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.3, 6, 0.9] } },
         { id: 'borders', type: 'line', source: 'cborders', paint: { 'line-color': BORDER, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1] } },
         {
           id: 'glow', type: 'line', source: 'cborders', layout: { 'line-join': 'round' }, paint: {
@@ -220,9 +223,9 @@ function initMap() {
           'circle-blur': 0.9,
         } },
         { id: 'small-dot', type: 'circle', source: 'small', paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 4.5, 3], 5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8, 5.5]],
-          'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#2c3452'],
-          'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', ['==', ['typeof', ['feature-state', 'col']], 'string'], 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0.28)'],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 5, 3.6], 5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8.5, 6]],
+          'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#3a4468'],
+          'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', ['==', ['typeof', ['feature-state', 'col']], 'string'], 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0.5)'],
           'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2.5, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 1],
           'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 6.5, 0],
           'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 6.5, 0],
@@ -233,7 +236,7 @@ function initMap() {
     },
   });
   map.on('load', () => {
-    applyCountries(); renderPlaces();
+    applyCountries(); renderPlaces(); refreshVisitedRegions();
     setTimeout(() => $('#splash').classList.add('out'), 250);
     setTimeout(() => $('#splash').remove(), 900);
     // плавное вращение-приветствие
@@ -258,10 +261,12 @@ function applyCountries() {
     else if (c?.s === 'lived') { col = colorOf(id); glow = '#ffd98a'; }
     else if (c?.s === 'want') { col = '#2a3560'; glow = '#9fb4ff'; }
     else if (Object.values(S.regions).some(r => r.c === id)) col = colorOf(id);
+    const full = col;
+    if (regionsView() && mode === 'world' && col && c?.s !== 'want') { col = mix(colorOf(id), LAND, 0.16); glow = null; }
     if (mode === 'country' && id === activeCountry) { col = '#232b44'; glow = null; }
     const st = { col, glow, dim: mode === 'country' && id !== activeCountry, sel: id === selected && mode === 'world' };
     map.setFeatureState({ source: 'countries', id }, st); map.setFeatureState({ source: 'cborders', id }, st);
-    if (SMALL.has(id)) map.setFeatureState({ source: 'small', id }, st);
+    if (SMALL.has(id)) map.setFeatureState({ source: 'small', id }, { ...st, col: full });
   }
   renderHud();
 }
@@ -269,17 +274,57 @@ function applyCountries() {
 const GROUP_PAL = ['#5b8cff', '#ff6f91', '#2ee59d', '#ffb04d', '#a17bff', '#4cc9f0', '#ff5a5f', '#e6c35c', '#36c9b4', '#f15bb5'];
 let GROUPS = [];
 function mix(a, b, t) { const h = (x, i) => parseInt(x.slice(1 + i * 2, 3 + i * 2), 16); return '#' + [0, 1, 2].map(i => Math.round(h(a, i) * t + h(b, i) * (1 - t)).toString(16).padStart(2, '0')).join(''); }
-function buildGroups() {
+function buildGroups(geo = regionGeo) {
   const by = {};
-  regionGeo.features.forEach(f => {
+  geo.features.forEach(f => {
     const g = f.properties.g; if (!g) return;
     const r = polysOf(f.geometry)[0]?.[0] || [[0, 0]];
     const lon = r.reduce((s, c) => s + c[0], 0) / r.length, lat = r.reduce((s, c) => s + c[1], 0) / r.length;
     (by[g] ||= { n: g, ids: [], lon: 0, lat: 0 }); by[g].ids.push(f.properties.id); by[g].lon += lon; by[g].lat += lat;
   });
-  GROUPS = Object.values(by).map(g => ({ ...g, lon: g.lon / g.ids.length, lat: g.lat / g.ids.length }))
+  const gs = Object.values(by).map(g => ({ ...g, lon: g.lon / g.ids.length, lat: g.lat / g.ids.length }))
     .sort((a, b) => (a.lon + a.lat * 0.3) - (b.lon + b.lat * 0.3));
-  GROUPS.forEach((g, i) => g.c = GROUP_PAL[i % GROUP_PAL.length]);
+  gs.forEach((g, i) => g.c = GROUP_PAL[i % GROUP_PAL.length]);
+  if (geo === regionGeo) GROUPS = gs;
+  return gs;
+}
+/* Режим «Регионы»: на всей карте закрашены только отмеченные регионы */
+const REGCACHE = {};
+async function loadRegions(iso) {
+  if (REGCACHE[iso]) return REGCACHE[iso];
+  const topo = await fetch(`data/regions/${iso}.json`).then(r => r.json());
+  const geo = topojson.feature(topo, topo.objects[Object.keys(topo.objects)[0]]);
+  geo.features.forEach(f => { f.id = undefined; });
+  return REGCACHE[iso] = { geo, groups: buildGroups(geo) };
+}
+const regionsView = () => S.settings.view === 'regions';
+let vregToken = 0;
+async function refreshVisitedRegions() {
+  if (!map?.getSource('vregions')) return;
+  const tok = ++vregToken;
+  const show = regionsView() && mode === 'world';
+  map.setLayoutProperty('vreg-fill', 'visibility', show ? 'visible' : 'none');
+  map.setLayoutProperty('vreg-line', 'visibility', show ? 'visible' : 'none');
+  if (!show) return;
+  const isos = [...new Set(Object.values(S.regions).map(r => r.c))];
+  const fs = [];
+  for (const iso of isos) {
+    let d; try { d = await loadRegions(iso); } catch (e) { continue; }
+    d.geo.features.forEach(f => {
+      if (!S.regions[f.properties.id]) return;
+      const g = d.groups.find(g => g.n === f.properties.g);
+      const col = g ? g.c : shade(colorOf(iso), SHADE[((f.properties.mc || 1) - 1) % SHADE.length] * 0.8);
+      fs.push({ type: 'Feature', properties: { col }, geometry: f.geometry });
+    });
+  }
+  if (tok !== vregToken) return;
+  map.getSource('vregions').setData({ type: 'FeatureCollection', features: fs });
+}
+function setView(v) {
+  S.settings.view = v; save();
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  applyCountries(); refreshVisitedRegions();
+  if (v === 'regions' && !Object.keys(S.regions).length) toast('Отметьте регионы внутри стран — они появятся здесь');
 }
 const groupOf = f => GROUPS.find(g => g.n === f.properties.g);
 const shortGroup = n => n.replace(' федеральный округ', '');
@@ -323,6 +368,7 @@ function renderHud() {
   if (s.regions) bits.push(pl(s.regions, 'регион', 'региона', 'регионов'));
   if (s.places) bits.push(pl(s.places, 'место', 'места', 'мест'));
   $('#hudSub').textContent = s.countries.length || s.places ? bits.join(' · ') : 'Нажмите на страну, чтобы отметить';
+  if (regionsView()) { const nc = new Set(Object.values(S.regions).map(r => r.c)).size; $('#hudSub').textContent = s.regions ? `${pl(s.regions, 'регион', 'региона', 'регионов')} в ${pl(nc, 'стране', 'странах', 'странах')}` : 'Регионы отмечаются внутри стран'; }
   $('#hudRing').innerHTML = ring(pct, 46, 5);
 }
 function ring(pct, size, w, id = 'rg' + Math.random().toString(36).slice(2, 7), solid = null) {
@@ -521,7 +567,8 @@ async function enterCountry(id) {
   map.once('idle', applyRegions);
   setTimeout(applyRegions, 300);
   applyCountries();
-  $('#hud').classList.add('hidden'); $('#countryBar').classList.remove('hidden');
+  $('#hud').classList.add('hidden'); $('#countryBar').classList.remove('hidden'); $('#viewSeg').classList.add('hidden');
+  refreshVisitedRegions();
   $('#cbTitle').textContent = `${flag(id)} ${cname(id)}`;
   updateCountryBar();
   flyCountry(id, { bottom: 140 });
@@ -551,6 +598,7 @@ function exitCountry() {
   const id = activeCountry;
   mode = 'world'; activeCountry = null; regionGeo = null;
   $('#hud').classList.remove('hidden'); $('#countryBar').classList.add('hidden'); $('#groupBar').classList.add('hidden'); GROUPS = [];
+  $('#viewSeg').classList.remove('hidden'); refreshVisitedRegions();
   closeSheet(); applyCountries();
   return id;
 }
@@ -894,13 +942,13 @@ function renderMore() {
     <div style="margin-top:22px"><button class="btn danger block" id="mReset">Удалить все отметки</button></div>
     <p style="color:var(--dim-2);font-size:12px;text-align:center;margin-top:20px;line-height:1.5">Границы и города: Natural Earth (общественное достояние).<br>Поиск в интернете: © OpenStreetMap. Карта: MapLibre.</p>`;
   const b = $('#moreBody');
-  b.querySelectorAll('[data-pal]').forEach(x => x.onclick = () => { S.settings.palette = x.dataset.pal; save(); applyCountries(); if (regionGeo) applyRegions(); renderMore(); toast('🎨 ' + PALETTES[x.dataset.pal].n); });
+  b.querySelectorAll('[data-pal]').forEach(x => x.onclick = () => { S.settings.palette = x.dataset.pal; save(); applyCountries(); if (regionGeo) applyRegions(); refreshVisitedRegions(); renderMore(); toast('🎨 ' + PALETTES[x.dataset.pal].n); });
   b.querySelectorAll('[data-globe]').forEach(x => x.onclick = () => { S.settings.globe = x.dataset.globe === '1'; save(); map.setProjection({ type: S.settings.globe ? 'globe' : 'mercator' }); renderMore(); });
   $('#mCard').onclick = shareCard;
   $('#mCsv').onclick = exportCsv;
   $('#mJson').onclick = () => shareFile(new Blob([JSON.stringify({ app: 'travel', v: 1, date: new Date().toISOString(), ...S }, null, 1)], { type: 'application/json' }), `путешествия-${today()}.json`);
   $('#mImport').onclick = () => $('#fileInput').click();
-  $('#mReset').onclick = () => { if (!confirm('Удалить все страны, регионы и места? Это нельзя отменить.')) return; const st = S.settings; S = blank(); S.settings = st; save(); applyCountries(); renderPlaces(); renderMore(); toast('Всё очищено'); };
+  $('#mReset').onclick = () => { if (!confirm('Удалить все страны, регионы и места? Это нельзя отменить.')) return; const st = S.settings; S = blank(); S.settings = st; save(); applyCountries(); renderPlaces(); refreshVisitedRegions(); renderMore(); toast('Всё очищено'); };
 }
 $('#fileInput').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -909,7 +957,7 @@ $('#fileInput').onchange = async e => {
     if (!d.countries) throw 0;
     if (!confirm(`Загрузить копию? Стран: ${Object.keys(d.countries).length}, мест: ${(d.places || []).length}. Текущие данные будут заменены.`)) return;
     S = { countries: d.countries, regions: d.regions || {}, places: d.places || [], settings: { ...S.settings, ...(d.settings || {}) } };
-    save(); applyCountries(); renderPlaces(); renderMore(); toast('✅ Копия загружена');
+    save(); applyCountries(); renderPlaces(); refreshVisitedRegions(); renderMore(); toast('✅ Копия загружена');
   } catch (err) { toast('Не удалось прочитать файл'); }
 };
 async function shareFile(blob, name) {
@@ -998,6 +1046,7 @@ async function shareCard() {
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
 /* ---------------- Старт ---------------- */
+document.querySelectorAll('#viewSeg button').forEach(b => { b.classList.toggle('on', b.dataset.view === (S.settings.view || 'countries')); b.onclick = () => setView(b.dataset.view); });
 boot().catch(e => { console.error(e); $('#splash .splash-t').textContent = 'Не удалось загрузить карту'; });
 /* Автообновление, как в «Тренировках»: приложение с экрана «Домой» не перезапускается, а просыпается из фона,
    поэтому при каждом возвращении в него сверяем файлы с сервером и, если они поменялись, перезагружаемся. */
