@@ -178,7 +178,7 @@ function initMap() {
     style: {
       version: 8,
       projection: { type: S.settings.globe ? 'globe' : 'mercator' },
-      sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] },
+      sky: { 'atmosphere-blend': 0 },
       sources: {
         countries: { type: 'geojson', data: WORLD, promoteId: 'id', tolerance: 0.2, buffer: 256 },
         regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id', buffer: 256 },
