@@ -6,12 +6,13 @@ const KEY = 'travel-v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const CONT_COL = { 'Европа': '#6f8bff', 'Азия': '#ff5f9e', 'Африка': '#ffa94d', 'Северная Америка': '#2fd0b5', 'Южная Америка': '#93dd5c', 'Океания': '#4cc3ff', 'Антарктида': '#c9d3ff' };
 const PALETTES = {
-  aurora: { n: 'Аврора', c: ['#7c5cff', '#ff5fa2', '#ffb36b', '#3ad1c6', '#59a8ff', '#c879ff', '#ff7b6b'] },
-  sunset: { n: 'Закат', c: ['#ff6b6b', '#ff9f43', '#feca57', '#ff5fa2', '#e86bd8', '#ff7f50', '#ffc38b'] },
-  ocean: { n: 'Океан', c: ['#00d2d3', '#54a0ff', '#7d5fff', '#48dbfb', '#1dd1a1', '#2e86de', '#82ccdd'] },
-  mono: { n: 'Неон', c: ['#ff5fa2', '#ff5fa2', '#ff5fa2', '#ff5fa2', '#ff5fa2', '#ff5fa2', '#ff5fa2'] },
+  cont: { n: 'По частям света', d: 'Свой цвет у каждой части света, соседние страны — оттенками' },
+  contflat: { n: 'Части света ровно', d: 'Один цвет на всю часть света' },
+  mono: { n: 'Один цвет', d: 'Все посещённые страны одним цветом' },
 };
+const SHADE = [0, -8, 7, -3, 11, -12, 4];
 const LAND = '#1b2135', LAND_DIM = '#141a2b', BORDER = '#2f3852', OCEAN = '#0a0f1e';
 const STATUS = {
   visited: { n: 'Был', e: '✈️', c: '#ff5fa2' },
@@ -26,11 +27,11 @@ const MON_N = ['Январь', 'Февраль', 'Март', 'Апрель', 'М
 
 /* ---------------- Состояние ---------------- */
 let S = load();
-function blank() { return { countries: {}, regions: {}, places: [], settings: { palette: 'aurora', globe: true } }; }
+function blank() { return { countries: {}, regions: {}, places: [], settings: { palette: 'cont', globe: true } }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.countries) { s.regions ||= {}; s.places ||= []; s.settings = { ...blank().settings, ...(s.settings || {}) }; return s; }
+    if (s && s.countries) { s.regions ||= {}; s.places ||= []; s.settings = { ...blank().settings, ...(s.settings || {}) }; if (!PALETTES[s.settings.palette]) s.settings.palette = 'cont'; return s; }
   } catch (e) { }
   return blank();
 }
@@ -45,7 +46,20 @@ function plural(n, a, b, c) { n = Math.abs(n) % 100; const m = n % 10; if (n > 1
 const pl = (n, a, b, c) => `${n} ${plural(n, a, b, c)}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => new Date().toISOString().slice(0, 10);
-function colorOf(id) { const m = META[id]; const p = PALETTES[S.settings.palette] || PALETTES.aurora; return p.c[((m?.mc || 1) - 1) % p.c.length]; }
+function shade(hex, dl) {
+  let r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, s = 0, l = (mx + mn) / 2;
+  if (mx !== mn) { const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+  l = Math.min(.85, Math.max(.3, l + dl / 100));
+  const f = n => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+function colorOf(id) {
+  const m = META[id], p = S.settings.palette;
+  if (p === 'mono') return '#ff5fa2';
+  const base = CONT_COL[m?.c] || '#ff5fa2';
+  return p === 'contflat' ? base : shade(base, SHADE[((m?.mc || 1) - 1) % SHADE.length]);
+}
 function isVisited(id) { const c = S.countries[id]; return !!c && (c.s === 'visited' || c.s === 'lived'); }
 function cname(id) { return META[id]?.n || id; }
 function fmtDate(d) { if (!d) return ''; const [y, m, dd] = d.split('-').map(Number); return `${dd} ${MON_G[m - 1]} ${y}`; }
@@ -227,11 +241,11 @@ function renderHud() {
   $('#hudSub').textContent = s.countries.length || s.places ? bits.join(' · ') : 'Нажмите на страну, чтобы отметить';
   $('#hudRing').innerHTML = ring(pct, 46, 5);
 }
-function ring(pct, size, w, id = 'rg' + Math.random().toString(36).slice(2, 7)) {
+function ring(pct, size, w, id = 'rg' + Math.random().toString(36).slice(2, 7), solid = null) {
   const r = (size - w) / 2, c = 2 * Math.PI * r, off = c * (1 - Math.min(pct, 100) / 100);
   return `<svg viewBox="0 0 ${size} ${size}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset=".55" stop-color="#ff5fa2"/><stop offset="1" stop-color="#ffb36b"/></linearGradient></defs>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="rgba(255,255,255,.09)" stroke-width="${w}"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="url(#${id})" stroke-width="${w}" stroke-dasharray="${c}" stroke-dashoffset="${off}" stroke-linecap="round"/></svg>`;
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${solid || `url(#${id})`}" stroke-width="${w}" stroke-dasharray="${c}" stroke-dashoffset="${off}" stroke-linecap="round"/></svg>`;
 }
 function regionCount(id) { return Object.values(S.regions).filter(r => r.c === id).length; }
 function placesIn(id) { return S.places.filter(p => p.c === id); }
@@ -253,39 +267,60 @@ function onMapClick(e) {
     const r = map.queryRenderedFeatures(e.point, { layers: ['reg-fill'] })[0];
     if (r) return tapRegion(r.properties.id);
     const c = map.queryRenderedFeatures(e.point, { layers: ['land'] })[0];
-    if (c && c.properties.id !== activeCountry) { exitCountry(); return openCountry(c.properties.id); }
+    if (c && c.properties.id !== activeCountry) { exitCountry(); keepVisible(e.point); return openCountry(c.properties.id, false); }
     return;
   }
   const c = map.queryRenderedFeatures(e.point, { layers: ['land'] })[0];
-  if (c) openCountry(c.properties.id); else closeSheet();
+  if (c) { keepVisible(e.point); openCountry(c.properties.id, false); } else closeSheet();
 }
 function select(id) { selected = id; applyCountries(); }
 
 /* ---------------- Нижняя карточка ---------------- */
-function openSheet(html, onMount) {
-  const sh = $('#sheet');
-  $('#sheetBody').innerHTML = html;
-  sh.classList.remove('hidden');
-  sh.style.transform = 'translateY(100%)';
-  requestAnimationFrame(() => requestAnimationFrame(() => { sh.style.transform = ''; }));
-  $('#sheetBody').scrollTop = 0;
-  onMount && onMount($('#sheetBody'));
+let sheetKey = null;
+function openSheet(html, onMount, key = null) {
+  const sh = $('#sheet'), body = $('#sheetBody');
+  const wasOpen = !sh.classList.contains('hidden') && sh.style.transform === '';
+  const keep = wasOpen && key && key === sheetKey ? body.scrollTop : 0;
+  sheetKey = key;
+  body.innerHTML = html;
+  if (!wasOpen) {
+    sh.classList.remove('full', 'hidden');
+    sh.style.transform = 'translateY(100%)';
+    requestAnimationFrame(() => requestAnimationFrame(() => { sh.style.transform = ''; }));
+  }
+  body.scrollTop = keep;
+  onMount && onMount(body);
 }
 function closeSheet() {
   const sh = $('#sheet'); if (sh.classList.contains('hidden')) return;
+  sheetKey = null;
   sh.style.transform = 'translateY(105%)';
-  setTimeout(() => { sh.classList.add('hidden'); sh.style.transform = ''; }, 280);
+  setTimeout(() => { sh.classList.add('hidden'); sh.classList.remove('full'); sh.style.transform = ''; }, 280);
   if (previewPlace) { previewPlace = null; renderPlaces(); }
   if (mode === 'world') select(null);
   else map.getSource('regions') && regionGeo && regionGeo.features.forEach(f => map.setFeatureState({ source: 'rborders', id: f.properties.id }, { sel: false }));
 }
 (function sheetDrag() {
-  let y0 = null, dy = 0; const g = $('#grab'), sh = $('#sheet');
-  g.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; sh.style.transition = 'none'; }, { passive: true });
-  g.addEventListener('touchmove', e => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  g.addEventListener('touchend', () => { sh.style.transition = ''; if (dy > 70) closeSheet(); else sh.style.transform = ''; y0 = null; dy = 0; });
-  g.addEventListener('click', closeSheet);
+  let y0 = null, dy = 0, moved = false; const g = $('#grab'), sh = $('#sheet');
+  g.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; dy = 0; moved = false; sh.style.transition = 'none'; }, { passive: true });
+  g.addEventListener('touchmove', e => {
+    if (y0 === null) return; dy = e.touches[0].clientY - y0; moved = Math.abs(dy) > 6;
+    sh.style.transform = `translateY(${Math.max(dy, -40)}px)`;
+  }, { passive: true });
+  g.addEventListener('touchend', () => {
+    sh.style.transition = ''; sh.style.transform = '';
+    if (dy < -40) sh.classList.add('full');
+    else if (dy > 70) { if (sh.classList.contains('full')) sh.classList.remove('full'); else closeSheet(); }
+    y0 = null; if (moved) g.dataset.skip = '1';
+  });
+  g.addEventListener('click', () => { if (g.dataset.skip) { delete g.dataset.skip; return; } sh.classList.toggle('full'); });
 })();
+/* Карточка занимает нижнюю половину: если нажатое место под ней — сдвигаем карту, не меняя масштаб */
+function keepVisible(pt) {
+  if (innerWidth >= 760) return;
+  const top = innerHeight * 0.48, want = innerHeight * 0.3;
+  if (pt.y > top - 30) map.panBy([0, pt.y - want], { duration: 500 });
+}
 const X_BTN = `<button class="sh-x" data-close><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
 const IC = {
   layers: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
@@ -306,7 +341,7 @@ $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]'
 /* ----- Страна ----- */
 function openCountry(id, fly = true) {
   if (!META[id]) return;
-  if (mode === 'world') { select(id); if (fly) flyCountry(id, { bottom: Math.min(innerHeight * 0.5, 420) }); }
+  if (mode === 'world') { select(id); if (fly) flyCountry(id, { bottom: Math.round(innerHeight * 0.5) + 10 }); }
   renderCountrySheet(id);
 }
 function flyCountry(id, pad = {}) {
@@ -348,9 +383,10 @@ function renderCountrySheet(id) {
     el.querySelectorAll('[data-place]').forEach(b => b.onclick = () => { const p = S.places.find(x => x.id === b.dataset.place); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 6) }); placeSheet(p); });
     const note = el.querySelector('[data-note]');
     note.oninput = () => { const r = S.countries[id] ||= { s: null, visits: [] }; r.note = note.value; save(); };
-  });
+  }, 'c:' + id);
 }
 function setStatus(id, st) {
+  const was = isVisited(id);
   const r = S.countries[id] ||= { s: null, visits: [] };
   if (!st && (regionCount(id) || placesIn(id).length)) {
     if (!confirm(`Убрать отметку? Регионы и места в стране (${regionCount(id) + placesIn(id).length}) тоже будут удалены.`)) return;
@@ -360,7 +396,7 @@ function setStatus(id, st) {
   r.s = st;
   if (!st && !(r.visits || []).length && !r.note) delete S.countries[id];
   save(); applyCountries();
-  if (st === 'visited' || st === 'lived') { const n = stats().countries.length; toast(`${flag(id)} ${cname(id)} — ${n}-я ${plural(n, 'страна', 'страна', 'страна')}`); }
+  if ((st === 'visited' || st === 'lived') && !was) { const n = stats().countries.length; toast(`${flag(id)} ${cname(id)} — ${n}-я ${plural(n, 'страна', 'страна', 'страна')}`); }
 }
 function ensureVisited(id) { if (!id) return; const r = S.countries[id] ||= { s: null, visits: [] }; if (r.s !== 'visited' && r.s !== 'lived') r.s = 'visited'; }
 
@@ -463,7 +499,7 @@ function regionSheet(rid, f) {
       });
     });
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { r.v = r.v.filter(x => x.id !== b.dataset.del); save(); regionSheet(rid, f); });
-  });
+  }, 'r:' + rid);
 }
 
 /* ----- Места и города ----- */
@@ -487,7 +523,7 @@ function placeSheet(p, isPreview = false) {
     el.querySelector('[data-edit]')?.addEventListener('click', () => placeModal(p));
     el.querySelector('[data-country]')?.addEventListener('click', () => { if (mode === 'country') exitCountry(); openCountry(c); });
     el.querySelector('[data-del]')?.addEventListener('click', () => { if (!confirm(`Удалить «${p.n}»?`)) return; S.places = S.places.filter(x => x.id !== p.id); save(); renderPlaces(); renderHud(); closeSheet(); });
-  });
+  }, 'p:' + (p.id || 'preview'));
 }
 function placeModal(p) {
   modal(`<h3>${p.k === 'city' ? '🏙' : '📍'} ${esc(p.n)}</h3>
@@ -725,7 +761,7 @@ function renderStats() {
       ${pop ? `<div class="tile"><div class="tile-n">${(pop / 1e9 >= 1 ? (pop / 1e9).toFixed(1) + '<small> млрд</small>' : Math.round(pop / 1e6) + '<small> млн</small>')}</div><div class="tile-l">живут в этих странах</div></div>` : ''}
     </div>
     <h2 class="sec">Континенты</h2>
-    <div class="conts">${conts.map(c => `<div class="cont">${ring(c.vis / c.tot * 100, 64, 7).replace('<svg', '<svg class="r"')}<div class="cont-n">${c.vis}<span style="color:var(--dim);font-weight:600"> / ${c.tot}</span></div><div class="cont-l">${CONT_SHORT[c.c] || c.c}</div></div>`).join('')}</div>`;
+    <div class="conts">${conts.map(c => `<div class="cont">${ring(c.vis / c.tot * 100, 64, 7, undefined, S.settings.palette === 'mono' ? null : CONT_COL[c.c]).replace('<svg', '<svg class="r"')}<div class="cont-n">${c.vis}<span style="color:var(--dim);font-weight:600"> / ${c.tot}</span></div><div class="cont-l">${CONT_SHORT[c.c] || c.c}</div></div>`).join('')}</div>`;
   if (yrs.length) html += `<h2 class="sec">Стран по годам</h2><div class="card"><div class="years">${yrs.map(y => `<div class="yr"><i style="height:${(byYear[y]?.size || 0) / maxY * 100}%">${byYear[y]?.size ? `<b>${byYear[y].size}</b>` : ''}</i><span>${String(y).slice(yrs.length > 8 ? 2 : 0)}</span></div>`).join('')}</div>
     <div style="display:flex;gap:16px;margin-top:14px;color:var(--dim);font-size:13px;flex-wrap:wrap">${best ? `<span>Рекорд: <b style="color:var(--text)">${best}</b> — ${pl(byYear[best].size, 'страна', 'страны', 'стран')}</span>` : ''}<span>Новых в ${yrs[yrs.length - 1]}: <b style="color:var(--text)">${newPerYear[yrs[yrs.length - 1]]}</b></span></div></div>`;
   if (regRank.length) html += `<h2 class="sec">Изучено регионов</h2><div class="card">${regRank.map(r => `<div class="rank"><div class="flag">${flag(r.id)}</div><div class="rank-m"><div class="rank-t">${esc(cname(r.id))}<span>${r.n} / ${r.t}</span></div><div class="mini-bar"><i style="width:${r.n / r.t * 100}%"></i></div></div></div>`).join('')}</div>`;
@@ -741,7 +777,8 @@ function renderMore() {
   const p = S.settings.palette;
   $('#moreBody').innerHTML = `<h1 class="title">Ещё</h1>
     <h2 class="sec">Цвета карты</h2>
-    <div class="palettes">${Object.entries(PALETTES).map(([k, v]) => `<button class="pal ${p === k ? 'on' : ''}" data-pal="${k}"><div class="pal-sw">${v.c.slice(0, 5).map(c => `<i style="background:${c}"></i>`).join('')}</div><div class="pal-n">${v.n}</div></button>`).join('')}</div>
+    <div class="card flush">${Object.entries(PALETTES).map(([k, v]) => `<button class="list-btn pal-row" data-pal="${k}"><span class="pal-sw">${(k === 'mono' ? ['#ff5fa2'] : CONTS.map(c => CONT_COL[c])).map(c => `<i style="background:${c}"></i>`).join('')}</span><span style="flex:1">${v.n}<span class="lb-s">${v.d}</span></span>${p === k ? '<span class="ok-mark">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="legend">${CONTS.map(c => `<span><i style="background:${CONT_COL[c]}"></i>${CONT_SHORT[c] || c}</span>`).join('')}</div>
     <h2 class="sec">Вид</h2>
     <div class="seg"><button data-globe="1" class="${S.settings.globe ? 'on' : ''}">🌍 Глобус</button><button data-globe="0" class="${!S.settings.globe ? 'on' : ''}">🗺 Плоская карта</button></div>
     <h2 class="sec">Поделиться и выгрузить</h2>
