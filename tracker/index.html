@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>Дела и прогресс</title>
-<meta name="claude:search" content="Личный трекер блоков работы и список дел. Каждый блок (Threads, Reels, B17, эссе, видео, клиенты) — строка, которая раскрывается: внутри разделы со счётчиками на день, свои материалы со статусами (идея, черновик, готово, опубликовано), заметки, ссылки и файлы. Отдельно большой to-do list и экран прогресса с графиками по блокам и тепловой картой. Можно установить как приложение на компьютер. Светлая и тёмная тема, настраиваемый акцентный цвет, спокойная приглушённая палитра.">
+<meta name="claude:search" content="Личный трекер блоков работы и список дел. Каждый блок (Threads, Reels, B17, эссе, видео, клиенты) — строка, которая раскрывается: внутри разделы со счётчиками на день, свои материалы со статусами (идея, черновик, готово, опубликовано), заметки, ссылки и файлы. Отдельно большой to-do list в виде раскрывающегося дерева (учёба → психоанализ → эссе) и экран прогресса с графиками по блокам и тепловой картой. Можно установить как приложение на компьютер. Светлая и тёмная тема, настраиваемый акцентный цвет, спокойная приглушённая палитра.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -153,10 +153,23 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 .chip{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:0 14px;min-height:38px;font-weight:600;font-size:14px}
 .chip[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
 .tasks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.kids{margin:6px 0 0 14px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--acc) 30%,var(--line))}
+.node{display:block}
+.exp{width:30px;min-height:44px;border:0;background:none;font-size:18px;color:var(--acct);padding:0;flex:none;margin-top:0}
+span.exp{display:block}
+.task.par>.th .tt{font-weight:800}
+.addk{margin-top:2px;width:40px;height:40px;color:var(--acct);border-color:transparent;background:transparent;font-size:24px}
+.addk:hover{border-color:var(--line)}
+.kbar{height:4px;margin:0 12px 8px 50px;background:var(--line);border-radius:9px;overflow:hidden}
+.kbar i{display:block;height:100%;background:var(--ok);border-radius:9px}
+.tag.kc{background:color-mix(in srgb,var(--ok) 18%,var(--panel));color:color-mix(in srgb,var(--ok) 60%,var(--ink))}
+.path{font-size:12.5px;color:var(--mute)}
+.kform{border-top:1px solid var(--line);padding:10px 12px;display:grid;gap:8px;background:var(--soft)}
+#tpl[hidden]{display:none}
 .task{background:var(--panel);border:1px solid var(--line);border-radius:10px;border-left:4px solid var(--pc,var(--line))}
 .task.done{opacity:.6}.task.done .tt{text-decoration:line-through}
 .th{display:flex;gap:10px;align-items:flex-start;padding:6px 10px}
-.chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--mute);background:transparent;flex:none;margin-top:9px;display:grid;place-items:center;color:#fff;font-weight:800;padding:0}
+.chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--mute);background:transparent;flex:none;margin-top:8px;display:grid;place-items:center;color:#fff;font-weight:800;padding:0}
 .task.done .chk{background:var(--ok);border-color:var(--ok)}
 .tb{flex:1;padding:8px 0;min-height:44px;background:none;border:0;text-align:left}
 .tt{font-weight:600;overflow-wrap:anywhere}
@@ -293,8 +306,10 @@ nav a{color:rgba(255,255,255,.8)}nav a[aria-current=page]{color:#fff;border-colo
     <input type="date" id="a-due" aria-label="Срок">
     <select id="a-ch" aria-label="Блок"></select>
    </div>
+   <select id="a-parent" aria-label="Внутрь какого дела" style="margin-top:8px"></select>
   </form>
   <div class="chips" id="filters" style="margin:14px 0 10px"></div>
+  <button class="btn" id="tpl" style="margin-bottom:10px">Создать структуру: Учёба, Блоги, Клиенты</button>
   <input type="text" id="q" placeholder="Поиск по делам" aria-label="Поиск" style="margin-bottom:12px">
   <div id="tlist"></div>
  </section>
@@ -598,7 +613,7 @@ function tasksRow(){
   <div class="bh"><button class="bo" data-ob aria-expanded="${op}"><span class="ico" aria-hidden="true">✓</span>
    <span class="bt"><b>Горящие дела</b><small class="${late?'w':''}">${list.length?(late?late+' просрочено · ':'')+'важные и на сегодня':'ничего не горит'}</small></span>
    <span class="cnt"><b>${list.length}</b></span></button><span class="chev" aria-hidden="true">›</span></div>
-  ${op?`<div class="bb"><ul class="tasks">${list.length?list.slice(0,10).map(x=>taskHTML(x,false)).join(''):'<li class="empty" style="padding:12px">Ни просроченных, ни важных. Хорошо.</li>'}</ul><div class="row" style="justify-content:flex-end"><a class="btn g" href="#tasks" style="display:inline-grid;place-items:center;text-decoration:none">Все дела</a></div></div>`:''}
+  ${op?`<div class="bb"><ul class="tasks">${list.length?list.slice(0,10).map(x=>taskHTML(x,{flat:true,full:false})).join(''):'<li class="empty" style="padding:12px">Ни просроченных, ни важных. Хорошо.</li>'}</ul><div class="row" style="justify-content:flex-end"><a class="btn g" href="#tasks" style="display:inline-grid;place-items:center;text-decoration:none">Все дела</a></div></div>`:''}
  </div>`;
 }
 function noteRow(){
@@ -716,9 +731,18 @@ $('#d-prev').onclick=()=>{S.day=addD(S.day,-1);render()};
 $('#d-next').onclick=()=>{if(S.day<today()){S.day=addD(S.day,1);render()}};
 $('#d-today').onclick=()=>{S.day=today();render()};
 
-/* ---------- tasks ---------- */
-const cmp=(a,b)=>(a.done-b.done)||((b.prio??1)-(a.prio??1))||((a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:0)||(a.created-b.created);
+/* ---------- tasks (tree) ---------- */
+const cmp=(a,b)=>(a.done-b.done)||((b.prio??1)-(a.prio??1))||((a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:0)||((a.order??a.created)-(b.order??b.created));
 const FIL=[['active','Активные'],['today','На сегодня'],['week','Неделя'],['nodate','Без срока'],['done','Выполненные'],['all','Все']];
+S.exp=new Set((()=>{try{return JSON.parse(localStorage.getItem('dt-exp')||'[]')}catch(e){return[]}})());
+const saveExp=()=>{try{localStorage.setItem('dt-exp',JSON.stringify([...S.exp]))}catch(e){}};
+S.addTo=null;
+const parentOf=x=>x&&x.parent&&S.tasks.has(x.parent)&&x.parent!==x.id?x.parent:'';
+function kidMap(){const m=new Map();for(const x of S.tasks.values()){const p=parentOf(x);if(!m.has(p))m.set(p,[]);m.get(p).push(x)}for(const a of m.values())a.sort(cmp);return m}
+function descIds(id,m=kidMap(),out=[]){for(const k of m.get(id)||[]){if(out.includes(k.id))continue;out.push(k.id);descIds(k.id,m,out)}return out}
+function tally(id,m){let n=0,d=0;for(const k of m.get(id)||[]){const kk=m.get(k.id);if(kk&&kk.length){const r=tally(k.id,m);n+=r.n;d+=r.d}else{n++;if(k.done)d++}}return{n,d}}
+function pathOf(x){const a=[];let p=parentOf(x),g=0;while(p&&g++<20){const y=S.tasks.get(p);a.unshift(y.title);p=parentOf(y)}return a.join(' › ')}
+function openPath(id){let p=parentOf(S.tasks.get(id)),g=0;while(p&&g++<20){S.exp.add(p);p=parentOf(S.tasks.get(p))}saveExp()}
 function renderFilters(){
  const t=today(),all=[...S.tasks.values()];
  const n={active:all.filter(x=>!x.done).length,today:all.filter(x=>!x.done&&x.due&&x.due<=t).length,week:all.filter(x=>!x.done&&x.due&&x.due<=addD(t,7)).length,nodate:all.filter(x=>!x.done&&!x.due).length,done:all.filter(x=>x.done).length,all:all.length};
@@ -734,15 +758,26 @@ function dueTag(x){
 function chOptions(sel){
  return '<option value="">Без блока</option>'+blocks().map(b=>b.sections.length===1?`<option value="${esc(b.sections[0].id)}"${sel===b.sections[0].id?' selected':''}>${esc(b.name)}</option>`:`<optgroup label="${esc(b.name)}">${b.sections.map(s=>`<option value="${esc(s.id)}"${sel===s.id?' selected':''}>${esc(b.name)} · ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
 }
-function taskHTML(x,full=true){
- const ch=x.ch&&secLabel(x.ch),sd=(x.subs||[]).filter(s=>s.d).length,sn=(x.subs||[]).length,fn=(x.files||[]).length,op=full&&S.openT.has(x.id);
- return `<li class="task${x.done?' done':''}" data-id="${esc(x.id)}" style="--pc:${PRIO[x.prio??1].c}">
+function parentOptions(sel,skip){
+ const m=kidMap(),bad=new Set(skip?[skip,...descIds(skip,m)]:[]),out=['<option value="">Верхний уровень</option>'];
+ const walk=(id,d)=>{for(const k of m.get(id)||[]){if(bad.has(k.id)||k.done)continue;out.push(`<option value="${esc(k.id)}"${sel===k.id?' selected':''}>${'— '.repeat(d)}${esc(k.title.slice(0,60))}</option>`);walk(k.id,d+1)}};
+ walk('',0);return out.join('');
+}
+function visible(x,m){if(S.filter!=='active')return true;if(!x.done)return true;return(m.get(x.id)||[]).some(k=>visible(k,m))}
+function taskHTML(x,o={}){
+ const m=o.m||kidMap(),kids=o.flat?[]:(m.get(x.id)||[]).filter(k=>visible(k,m)),allKids=(m.get(x.id)||[]).length;
+ const ch=x.ch&&secLabel(x.ch),sd=(x.subs||[]).filter(s=>s.d).length,sn=(x.subs||[]).length,fn=(x.files||[]).length;
+ const op=o.full!==false&&S.openT.has(x.id),ex=S.exp.has(x.id),tl=allKids?tally(x.id,m):null,path=o.flat?pathOf(x):'';
+ return `<li class="node"><div class="task${x.done?' done':''}${allKids?' par':''}" data-id="${esc(x.id)}" style="--pc:${PRIO[x.prio??1].c}">
   <div class="th">
+   ${!o.flat&&allKids?`<button class="exp" data-exp aria-expanded="${ex}" aria-label="${ex?'Свернуть':'Раскрыть'}">${ex?'▾':'▸'}</button>`:o.flat?'':'<span class="exp" aria-hidden="true"></span>'}
    <button class="chk" aria-label="${x.done?'Вернуть в работу':'Отметить выполненным'}">${x.done?'✓':''}</button>
-   <button class="tb" aria-expanded="${op}"><div class="tt">${esc(x.title)}</div>
-    <div class="meta">${dueTag(x)}${x.prio==2?'<span class="tag" style="color:var(--bad)">важно</span>':''}${ch?`<span class="tag ch" style="--c:${ch.color}">${esc(ch.name)}</span>`:''}${sn?`<span class="tag">${sd}/${sn} шагов</span>`:''}${fn?`<span class="tag">📎 ${fn}</span>`:''}${x.notes?'<span class="tag">заметка</span>':''}</div>
+   <button class="tb" aria-expanded="${op}">${path?`<div class="path">${esc(path)}</div>`:''}<div class="tt">${esc(x.title)}</div>
+    <div class="meta">${tl?`<span class="tag kc">${tl.d} из ${tl.n}</span>`:''}${dueTag(x)}${x.prio==2?'<span class="tag" style="color:var(--bad)">важно</span>':''}${ch?`<span class="tag ch" style="--c:${ch.color}">${esc(ch.name)}</span>`:''}${sn?`<span class="tag">${sd}/${sn} шагов</span>`:''}${fn?`<span class="tag">📎 ${fn}</span>`:''}${x.notes?'<span class="tag">заметка</span>':''}</div>
    </button>
+   ${o.flat?'':`<button class="ib addk" data-addkid aria-label="Добавить внутрь «${esc(x.title)}»" title="Добавить внутрь">+</button>`}
   </div>
+  ${tl&&tl.n?`<div class="kbar"><i style="width:${tl.d/tl.n*100}%"></i></div>`:''}
   ${op?`<div class="det">
    <div><label for="e-t-${esc(x.id)}">Название</label><input type="text" id="e-t-${esc(x.id)}" data-f="title" value="${esc(x.title)}"></div>
    <div class="grid3">
@@ -750,57 +785,94 @@ function taskHTML(x,full=true){
     <div><label for="e-d-${esc(x.id)}">Срок</label><input type="date" id="e-d-${esc(x.id)}" data-f="due" value="${esc(x.due||'')}"></div>
     <div><label for="e-c-${esc(x.id)}">Блок</label><select id="e-c-${esc(x.id)}" data-f="ch">${chOptions(x.ch)}</select></div>
    </div>
+   <div><label for="e-pa-${esc(x.id)}">Лежит внутри</label><select id="e-pa-${esc(x.id)}" data-f="parent">${parentOptions(parentOf(x),x.id)}</select></div>
    <div><label for="e-n-${esc(x.id)}">Заметки</label><textarea id="e-n-${esc(x.id)}" data-f="notes" placeholder="Тезисы, ссылки, черновик…">${esc(x.notes||'')}</textarea></div>
-   <div><label>Шаги</label>
+   <div><label>Шаги (короткий чек-лист)</label>
     <ul class="subs">${(x.subs||[]).map((s,i)=>`<li class="${s.d?'d':''}"><input type="checkbox" data-sub="${i}"${s.d?' checked':''} aria-label="Шаг выполнен"><span>${esc(s.t)}</span><button class="btn g" data-sx="${i}" aria-label="Удалить шаг">×</button></li>`).join('')}</ul>
     <div class="addi" style="margin-top:6px"><input type="text" data-newsub placeholder="Добавить шаг и Enter" aria-label="Новый шаг"><button class="btn" data-addsub>+</button></div>
    </div>
    ${filesBlock(x.files)}
-   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><button class="btn d" data-del>Удалить дело</button></div>
+   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></div>
   </div>`:''}
+  ${S.addTo===x.id?`<div class="kform">
+   <div class="addi"><input type="text" data-kidtitle placeholder="Что внутри «${esc(x.title.slice(0,40))}»…" aria-label="Новое вложенное дело"><button class="btn p" data-kidadd>Добавить</button></div>
+   <div class="row"><span class="small mute">Сразу несколько с номерами:</span><input type="text" data-kname value="Эссе" aria-label="Название" style="width:130px;flex:1"><input type="number" data-kn value="14" min="1" max="100" aria-label="Сколько" style="width:76px;flex:none"><button class="btn" data-kidnum>Создать</button></div>
+   <textarea data-kidlines placeholder="Или списком: каждая строка — отдельное дело" aria-label="Список дел" style="min-height:70px"></textarea>
+   <div class="row" style="justify-content:space-between"><button class="btn" data-kidlinesadd>Добавить списком</button><button class="btn g" data-kidclose>Закрыть</button></div>
+  </div>`:''}
+ </div>
+ ${kids.length&&ex?`<ul class="tasks kids">${kids.map(k=>taskHTML(k,{m})).join('')}</ul>`:''}
  </li>`;
 }
+const TEMPLATE=[
+ ['Учёба',null,[
+  ['Психоанализ',null,[['14 эссе',null,Array.from({length:14},(_,i)=>['Эссе '+(i+1)])],['Диплом']]],
+  ['Магистратура',null,[['Экзамены'],['Диплом']]]]],
+ ['Блоги',null,[['Threads','threads'],['Reels','reels'],['B17',null,[['Статьи','articles'],['Блог','blog'],['Комментарии','comments'],['Форумы','forums']]]]],
+ ['Клиенты','clients',[['Саша','clients'],['Миша','clients']]]
+];
+function addTree(nodes,parent=''){let now=Date.now()+S.tasks.size;nodes.forEach(([title,ch,kids])=>{const id=uid()+(now%1000);saveTask({id,title,parent,prio:1,due:'',ch:ch||'',notes:'',subs:[],files:[],done:false,created:now,order:now});now++;if(kids){addTree(kids,id)}})}
 function renderTasks(){
  renderFilters();
  $('#a-ch').innerHTML=chOptions($('#a-ch').value);
- const t=today(),qq=S.q;
+ $('#a-parent').innerHTML=parentOptions($('#a-parent').value);
+ const hasTpl=[...S.tasks.values()].some(x=>x.title==='Учёба'&&!parentOf(x));
+ $('#tpl').hidden=hasTpl;
+ const t=today(),qq=S.q,m=kidMap();
+ if(!S.tasks.size){$('#tlist').innerHTML=`<div class="panel empty"><b>Список пока пуст</b>Запишите крупные направления, а внутрь — конкретные дела. Каждое дело раскрывается, внутрь можно добавлять сколько угодно уровней.</div>`;return}
+ const tree=!qq&&(S.filter==='active'||S.filter==='all');
+ if(tree){
+  const roots=(m.get('')||[]).filter(x=>visible(x,m));
+  $('#tlist').innerHTML=roots.length?`<ul class="tasks">${roots.map(x=>taskHTML(x,{m})).join('')}</ul>`:`<div class="panel empty"><b>Всё сделано</b>Активных дел нет.</div>`;
+  return;
+ }
  const list=[...S.tasks.values()].filter(x=>{
   if(qq&&!(x.title+' '+(x.notes||'')+' '+(x.subs||[]).map(s=>s.t).join(' ')).toLowerCase().includes(qq))return false;
-  switch(S.filter){case'active':return!x.done;case'today':return!x.done&&x.due&&x.due<=t;case'week':return!x.done&&x.due&&x.due<=addD(t,7);case'nodate':return!x.done&&!x.due;case'done':return x.done;default:return true}
+  switch(S.filter){case'active':return!x.done;case'today':return!x.done&&x.due&&x.due<=t;case'week':return!x.done&&x.due&&x.due<=addD(t,7);case'nodate':return!x.done&&!x.due&&!(m.get(x.id)||[]).length;case'done':return x.done;default:return true}
  }).sort(S.filter==='done'?(a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''):cmp);
- if(!S.tasks.size){$('#tlist').innerHTML=`<div class="panel empty"><b>Список пока пуст</b>Запишите всё, что висит в голове: звонки, идеи, правки. Срок, блок, шаги и файлы можно добавить потом.</div>`;return}
- if(!list.length){$('#tlist').innerHTML=`<div class="panel empty"><b>Здесь ничего</b>${qq?'Ничего не найдено.':'В этом фильтре дел нет.'}</div>`;return}
- if(S.filter==='active'||S.filter==='all'){
-  const g=new Map();list.forEach(x=>{const r=x.ch&&secOf(x.ch),k=r?r.b.id:'';if(!g.has(k))g.set(k,[]);g.get(k).push(x)});
-  const order=[...blocks().map(b=>b.id),''].filter(k=>g.has(k));
-  $('#tlist').innerHTML=order.map(k=>`<div class="grp">${k?esc(blocks().find(b=>b.id===k).name):'Общее'} · ${g.get(k).length}</div><ul class="tasks">${g.get(k).map(x=>taskHTML(x)).join('')}</ul>`).join('');
- }else $('#tlist').innerHTML=`<ul class="tasks">${list.map(x=>taskHTML(x)).join('')}</ul>`;
+ $('#tlist').innerHTML=list.length?`<ul class="tasks">${list.map(x=>taskHTML(x,{m,flat:true})).join('')}</ul>`:`<div class="panel empty"><b>Здесь ничего</b>${qq?'Ничего не найдено.':'В этом фильтре дел нет.'}</div>`;
 }
-$('#addf').addEventListener('submit',e=>{e.preventDefault();const ti=$('#a-title').value.trim();if(!ti)return;
- saveTask({id:uid(),title:ti,prio:+$('#a-prio').value,due:$('#a-due').value||'',ch:$('#a-ch').value,notes:'',subs:[],files:[],done:false,created:Date.now()});
+$('#tpl').onclick=()=>{addTree(TEMPLATE);S.exp=new Set([...S.exp,...[...S.tasks.values()].filter(x=>!parentOf(x)&&['Учёба','Блоги','Клиенты'].includes(x.title)).map(x=>x.id)]);saveExp();render();toast('Структура создана: раскрывайте стрелкой ▸')};
+$('#addf').addEventListener('submit',e=>{e.preventDefault();const ti=$('#a-title').value.trim();if(!ti)return;const parent=$('#a-parent').value;
+ saveTask({id:uid(),title:ti,parent,prio:+$('#a-prio').value,due:$('#a-due').value||'',ch:$('#a-ch').value,notes:'',subs:[],files:[],done:false,created:Date.now(),order:Date.now()});
+ if(parent){S.exp.add(parent);openPath(parent)}
  $('#a-title').value='';$('#a-due').value='';if(S.filter==='done')S.filter='active';render();toast('Дело добавлено')});
+function addKids(x,titles){
+ const ts=titles.map(s=>s.trim()).filter(Boolean);if(!ts.length)return;let now=Date.now();
+ ts.forEach(title=>{saveTask({id:uid()+(now%1000),title,parent:x.id,prio:x.prio??1,due:'',ch:x.ch||'',notes:'',subs:[],files:[],done:false,created:now,order:now});now++});
+ S.exp.add(x.id);saveExp();if(ts.length>1)S.addTo=null;render();toast(ts.length>1?'Добавлено внутрь: '+ts.length:'Добавлено');
+ if(ts.length===1)document.querySelector(`.task[data-id="${CSS.escape(x.id)}"] [data-kidtitle]`)?.focus();
+}
 function onTaskClick(e){
  const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);if(!x)return;
- const upd=p=>saveTask({...x,...p});
- if(e.target.closest('.chk')){const d=!x.done;upd({done:d,doneAt:d?today():''});if(d)toast('Готово! +'+[15,25,40][x.prio??1]+' XP');render();return}
- if(e.target.closest('.tb')){if(!li.closest('#tlist')){S.openT.add(x.id);location.hash='tasks';return}S.openT.has(x.id)?S.openT.delete(x.id):S.openT.add(x.id);render();return}
- if(e.target.closest('[data-del]')){lastUndo=x;delTask(x.id);render();toast('Дело удалено',()=>{saveTask(lastUndo);render()});return}
- const sx=e.target.closest('[data-sx]');if(sx){const s=[...x.subs];s.splice(+sx.dataset.sx,1);upd({subs:s});render();return}
- if(e.target.closest('[data-addsub]')){addSub(li,x);return}
- const fx=e.target.closest('[data-fx]');if(fx){const f=[...(x.files||[])];f.splice(+fx.dataset.fx,1);upd({files:f});render();return}
- if(e.target.closest('[data-addlink]')){const f=linkFrom(li);if(f){upd({files:[...(x.files||[]),f]});render()}}
+ const upd=p=>saveTask({...x,...p}),has=s=>e.target.closest(s);
+ if(has('.chk')){const d=!x.done;upd({done:d,doneAt:d?today():''});if(d)toast('Готово! +'+[15,25,40][x.prio??1]+' XP');render();return}
+ if(has('[data-exp]')){S.exp.has(x.id)?S.exp.delete(x.id):S.exp.add(x.id);saveExp();render();return}
+ if(has('[data-addkid]')){S.addTo=S.addTo===x.id?null:x.id;render();document.querySelector(`.task[data-id="${CSS.escape(x.id)}"] [data-kidtitle]`)?.focus();return}
+ if(has('.tb')){if(!li.closest('#tlist')||S.q||!['active','all'].includes(S.filter)){S.openT.add(x.id);openPath(x.id);S.q='';$('#q').value='';S.filter='active';if(location.hash!=='#tasks')location.hash='tasks';else render();return}S.openT.has(x.id)?S.openT.delete(x.id):S.openT.add(x.id);render();return}
+ if(has('[data-kidclose]')){S.addTo=null;render();return}
+ if(has('[data-kidadd]')){addKids(x,[li.querySelector('[data-kidtitle]').value]);return}
+ if(has('[data-kidnum]')){const nm=li.querySelector('[data-kname]').value.trim()||'Дело',n=Math.min(100,Math.max(1,+li.querySelector('[data-kn]').value||1));addKids(x,Array.from({length:n},(_,i)=>nm+' '+(i+1)));return}
+ if(has('[data-kidlinesadd]')){addKids(x,li.querySelector('[data-kidlines]').value.split('\n'));return}
+ if(has('[data-del]')){const ids=[x.id,...descIds(x.id)],saved=ids.map(i=>S.tasks.get(i));ids.forEach(delTask);render();toast(ids.length>1?'Удалено вместе с вложенными: '+ids.length:'Дело удалено',()=>{saved.forEach(saveTask);render()});return}
+ const sx=has('[data-sx]');if(sx){const s=[...x.subs];s.splice(+sx.dataset.sx,1);upd({subs:s});render();return}
+ if(has('[data-addsub]')){addSub(li,x);return}
+ const fx=has('[data-fx]');if(fx){const f=[...(x.files||[])];f.splice(+fx.dataset.fx,1);upd({files:f});render();return}
+ if(has('[data-addlink]')){const f=linkFrom(li);if(f){upd({files:[...(x.files||[]),f]});render()}}
 }
 function onTaskChange(e){
  const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);if(!x)return;const T=e.target;
  if(T.dataset.sub!==undefined){saveTask({...x,subs:x.subs.map((y,i)=>i==T.dataset.sub?{...y,d:T.checked}:y)});render();return}
  if(T.matches('[data-upload]')){upload(T.files,f=>{const cur=S.tasks.get(x.id)||x;saveTask({...cur,files:[...(cur.files||[]),f]})});return}
  const f=T.dataset.f;if(!f)return;let v=T.value;if(f==='prio')v=+v;if(f==='title'&&!v.trim())return;
- saveTask({...x,[f]:v});if(f!=='notes')render();
+ saveTask({...x,[f]:v});if(f==='parent'&&v){S.exp.add(v);openPath(v);toast('Перенесено')}if(f!=='notes')render();
 }
-function onTaskKey(e){const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);if(e.target.matches('[data-newsub]')){e.preventDefault();addSub(li,x)}}
+function onTaskKey(e){const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);
+ if(e.target.matches('[data-newsub]')){e.preventDefault();addSub(li,x)}
+ else if(e.target.matches('[data-kidtitle]')){e.preventDefault();addKids(x,[e.target.value])}}
 function addSub(li,x){const inp=li.querySelector('[data-newsub]');const v=inp.value.trim();if(!v)return;saveTask({...x,subs:[...(x.subs||[]),{t:v,d:false}]});render();document.querySelector(`#tlist .task[data-id="${CSS.escape(x.id)}"] [data-newsub]`)?.focus()}
 {const r=$('#tlist');r.addEventListener('click',onTaskClick);r.addEventListener('change',onTaskChange);
- r.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.matches('[data-newsub]'))onTaskKey(e);else if(e.target.matches('[data-newlink]')){e.preventDefault();e.target.closest('.row').querySelector('[data-addlink]').click()}else if(e.target.dataset.f==='title')e.target.blur()});
+ r.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName==='TEXTAREA')return;if(e.target.matches('[data-newsub],[data-kidtitle]'))onTaskKey(e);else if(e.target.matches('[data-newlink]')){e.preventDefault();e.target.closest('.row').querySelector('[data-addlink]').click()}else if(e.target.dataset.f==='title')e.target.blur()});
  dropZone(r,(el,files)=>{const id=el.closest('.task').dataset.id;upload(files,f=>{const cur=S.tasks.get(id);if(cur)saveTask({...cur,files:[...(cur.files||[]),f]})})});}
 
 /* ---------- progress ---------- */
