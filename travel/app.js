@@ -73,6 +73,21 @@ function bboxOf(geom, share = 0.2) {
   polys.filter(x => x.a >= max * share).forEach(x => x.p[0].forEach(([lo, la]) => { w = Math.min(w, lo); e = Math.max(e, lo); s = Math.min(s, la); n = Math.max(n, la); }));
   return [[w, s], [e, n]];
 }
+/* Контуры для линий границ без «шва» по 180-му меридиану (там данные разрезаны, например Чукотка) */
+function outlines(fc) {
+  const seam = (a, b) => Math.abs(a[0]) > 179.99 && Math.abs(b[0]) > 179.99 && Math.sign(a[0]) === Math.sign(b[0]);
+  return { type: 'FeatureCollection', features: fc.features.map(f => {
+    const lines = [];
+    polysOf(f.geometry).forEach(p => p.forEach(r => {
+      let cur = [r[0]];
+      for (let i = 1; i < r.length; i++) {
+        if (seam(r[i - 1], r[i])) { if (cur.length > 1) lines.push(cur); cur = [r[i]]; } else cur.push(r[i]);
+      }
+      if (cur.length > 1) lines.push(cur);
+    }));
+    return { type: 'Feature', properties: { id: f.properties.id }, geometry: { type: 'MultiLineString', coordinates: lines } };
+  }) };
+}
 function inRing(pt, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; }
 function inGeom(pt, g) { return polysOf(g).some(p => inRing(pt, p[0]) && !p.slice(1).some(h => inRing(pt, h))); }
 function countryAt(lon, lat) {
@@ -111,6 +126,8 @@ function initMap() {
       sources: {
         countries: { type: 'geojson', data: WORLD, promoteId: 'id', tolerance: 0.2 },
         regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
+        cborders: { type: 'geojson', data: outlines(WORLD), promoteId: 'id', tolerance: 0.2 },
+        rborders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
         places: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       },
       layers: [
@@ -122,9 +139,9 @@ function initMap() {
             'fill-antialias': true,
           }
         },
-        { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': BORDER, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1] } },
+        { id: 'borders', type: 'line', source: 'cborders', paint: { 'line-color': BORDER, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1] } },
         {
-          id: 'glow', type: 'line', source: 'countries', layout: { 'line-join': 'round' }, paint: {
+          id: 'glow', type: 'line', source: 'cborders', layout: { 'line-join': 'round' }, paint: {
             'line-color': ['case', ['==', ['typeof', ['feature-state', 'glow']], 'string'], ['to-color', ['feature-state', 'glow']], '#000'],
             'line-opacity': ['case', ['==', ['typeof', ['feature-state', 'glow']], 'string'], 0.75, 0],
             'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.2, 6, 3], 'line-blur': 1.5,
@@ -132,11 +149,11 @@ function initMap() {
         },
         { id: 'reg-fill', type: 'fill', source: 'regions', paint: {
           'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#232b44'],
-          'fill-opacity': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 0.92, 0.9],
+          'fill-opacity': 1, 'fill-antialias': false,
         } },
-        { id: 'reg-line', type: 'line', source: 'regions', paint: { 'line-color': 'rgba(255,255,255,0.22)', 'line-width': 0.8 } },
-        { id: 'reg-sel', type: 'line', source: 'regions', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 1, 0] } },
-        { id: 'sel', type: 'line', source: 'countries', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.95, 0] } },
+        { id: 'reg-line', type: 'line', source: 'rborders', paint: { 'line-color': 'rgba(255,255,255,0.22)', 'line-width': 0.8 } },
+        { id: 'reg-sel', type: 'line', source: 'rborders', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 1, 0] } },
+        { id: 'sel', type: 'line', source: 'cborders', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.95, 0] } },
         { id: 'pl-glow', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 8, 14], 'circle-color': ['get', 'c'], 'circle-opacity': 0.28, 'circle-blur': 0.8 } },
         { id: 'pl-dot', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2.2, 8, 5.5], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 1, 8, 2.5] } },
       ],
@@ -168,7 +185,9 @@ function applyCountries() {
     else if (c?.s === 'lived') { col = colorOf(id); glow = '#ffd98a'; }
     else if (c?.s === 'want') { col = '#2a3560'; glow = '#9fb4ff'; }
     else if (Object.values(S.regions).some(r => r.c === id)) col = colorOf(id);
-    map.setFeatureState({ source: 'countries', id }, { col, glow, dim: mode === 'country' && id !== activeCountry, sel: id === selected && mode === 'world' });
+    if (mode === 'country' && id === activeCountry) { col = '#232b44'; glow = null; }
+    const st = { col, glow, dim: mode === 'country' && id !== activeCountry, sel: id === selected && mode === 'world' };
+    map.setFeatureState({ source: 'countries', id }, st); map.setFeatureState({ source: 'cborders', id }, st);
   }
   renderHud();
 }
@@ -258,7 +277,7 @@ function closeSheet() {
   setTimeout(() => { sh.classList.add('hidden'); sh.style.transform = ''; }, 280);
   if (previewPlace) { previewPlace = null; renderPlaces(); }
   if (mode === 'world') select(null);
-  else map.getSource('regions') && regionGeo && regionGeo.features.forEach(f => map.setFeatureState({ source: 'regions', id: f.properties.id }, { sel: false }));
+  else map.getSource('regions') && regionGeo && regionGeo.features.forEach(f => map.setFeatureState({ source: 'rborders', id: f.properties.id }, { sel: false }));
 }
 (function sheetDrag() {
   let y0 = null, dy = 0; const g = $('#grab'), sh = $('#sheet');
@@ -375,7 +394,7 @@ async function enterCountry(id) {
   regionGeo = topojson.feature(topo, topo.objects[Object.keys(topo.objects)[0]]);
   regionGeo.features.forEach(f => { f.id = undefined; });
   mode = 'country'; activeCountry = id; selected = null;
-  map.getSource('regions').setData(regionGeo);
+  map.getSource('regions').setData(regionGeo); map.getSource('rborders').setData(outlines(regionGeo));
   map.once('idle', applyRegions);
   setTimeout(applyRegions, 300);
   applyCountries();
@@ -395,8 +414,8 @@ function updateCountryBar() {
 }
 function exitCountry() {
   if (mode !== 'country') return;
-  regionGeo.features.forEach(f => map.removeFeatureState({ source: 'regions', id: f.properties.id }));
-  map.getSource('regions').setData({ type: 'FeatureCollection', features: [] });
+  regionGeo.features.forEach(f => { map.removeFeatureState({ source: 'regions', id: f.properties.id }); map.removeFeatureState({ source: 'rborders', id: f.properties.id }); });
+  map.getSource('regions').setData({ type: 'FeatureCollection', features: [] }); map.getSource('rborders').setData({ type: 'FeatureCollection', features: [] });
   const id = activeCountry;
   mode = 'world'; activeCountry = null; regionGeo = null;
   $('#hud').classList.remove('hidden'); $('#countryBar').classList.add('hidden');
@@ -412,7 +431,7 @@ function tapRegion(rid) {
     ensureVisited(activeCountry); save(); applyCountries();
   }
   applyRegions();
-  regionGeo.features.forEach(x => map.setFeatureState({ source: 'regions', id: x.properties.id }, { sel: x.properties.id === rid }));
+  regionGeo.features.forEach(x => map.setFeatureState({ source: 'rborders', id: x.properties.id }, { sel: x.properties.id === rid }));
   regionSheet(rid, f);
 }
 function regionSheet(rid, f) {

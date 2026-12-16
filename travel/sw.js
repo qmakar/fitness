@@ -1,5 +1,5 @@
 // Офлайн-кэш: сначала сеть, без сети — из кэша. Карта и данные регионов кэшируются по мере открытия.
-const CACHE = 'travel-v1';
+const CACHE = 'travel-v2';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png',
   './vendor/maplibre-gl.js', './vendor/maplibre-gl.css', './vendor/topojson-client.min.js',
   './data/meta.json', './data/countries.json', './data/cities.json'];
