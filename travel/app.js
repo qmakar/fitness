@@ -243,6 +243,7 @@ function initMap() {
     if (!Object.keys(S.countries).length) map.easeTo({ center: [60, 30], duration: 2600 });
   });
   map.on('click', onMapClick);
+  map.on('move', spaceParallax);
   // долгое нажатие — добавить место
   let lp = null;
   const cancel = () => { clearTimeout(lp); lp = null; };
@@ -1059,6 +1060,74 @@ async function shareCard() {
   cv.toBlob(b => shareFile(b, `путешествия-${today()}.png`), 'image/png');
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+/* ---------------- Космос вокруг глобуса ---------------- */
+function rnd(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+function buildSpace() {
+  const box = $('#stars'); box.innerHTML = '';
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  // 1) туманности и Млечный Путь — неподвижный слой
+  const cv = document.createElement('canvas'); cv.width = W * dpr; cv.height = H * dpr; box.appendChild(cv);
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); const R = rnd(7);
+  const blob = (x, y, r, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
+  blob(W * 0.85, H * 0.12, Math.max(W, H) * 0.45, 'rgba(255, 70, 150, 0.16)');
+  blob(W * 0.1, H * 0.78, Math.max(W, H) * 0.5, 'rgba(80, 90, 255, 0.18)');
+  blob(W * 0.55, H * 0.98, Math.max(W, H) * 0.35, 'rgba(40, 200, 220, 0.10)');
+  blob(W * 0.25, H * 0.2, Math.max(W, H) * 0.3, 'rgba(150, 80, 255, 0.12)');
+  // Млечный Путь: диагональная полоса из свечения, пыли и тысяч мелких звёзд
+  g.save(); g.translate(W / 2, H / 2); g.rotate(-0.55);
+  const L = Math.hypot(W, H);
+  for (let k = 0; k < 7; k++) {
+    const w = 60 + k * 26, gr = g.createLinearGradient(0, -w, 0, w);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, `rgba(${170 + k * 8}, ${160 + k * 6}, 255, ${0.05 - k * 0.005})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(-L / 2, -w, L, w * 2);
+  }
+  for (let i = 0; i < 70; i++) { // тёмные прожилки пыли
+    const x = (R() - 0.5) * L, y = (R() - 0.5) * 50, r = 20 + R() * 60, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(4,6,13,0.35)'); gr.addColorStop(1, 'rgba(4,6,13,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = (R() - 0.5) * L, y = ((R() + R() + R()) / 3 - 0.5) * 260, a = R() * 0.6 + 0.1, r = R() < 0.97 ? 0.5 : 1.1;
+    g.fillStyle = `rgba(${210 + R() * 45 | 0},${210 + R() * 45 | 0},255,${a})`; g.fillRect(x, y, r, r);
+  }
+  g.restore();
+  // 2) звёздное поле — плитка, чуть сдвигается вслед за картой (параллакс)
+  const T = 512, tc = document.createElement('canvas'); tc.width = tc.height = T * dpr;
+  const t = tc.getContext('2d'); t.scale(dpr, dpr); const R2 = rnd(42);
+  const tints = ['255,255,255', '200,215,255', '255,225,200', '255,200,230', '190,240,255'];
+  for (let i = 0; i < 260; i++) {
+    const x = R2() * T, y = R2() * T, big = R2() < 0.06, r = big ? 1 + R2() * 0.8 : 0.35 + R2() * 0.6;
+    const tint = tints[(R2() * tints.length) | 0];
+    if (big) { const gr = t.createRadialGradient(x, y, 0, x, y, r * 4); gr.addColorStop(0, `rgba(${tint},0.5)`); gr.addColorStop(1, `rgba(${tint},0)`); t.fillStyle = gr; t.beginPath(); t.arc(x, y, r * 4, 0, 7); t.fill(); }
+    t.fillStyle = `rgba(${tint},${big ? 1 : 0.35 + R2() * 0.5})`; t.beginPath(); t.arc(x, y, r, 0, 7); t.fill();
+  }
+  const tile = document.createElement('div'); tile.id = 'starTile';
+  tile.style.backgroundImage = `url(${tc.toDataURL()})`; tile.style.backgroundSize = `${T}px ${T}px`; box.appendChild(tile);
+  // 3) мерцающие звёзды
+  for (let i = 0; i < 28; i++) {
+    const d = document.createElement('i'); d.className = 'tw'; const sz = 1.2 + R() * 1.6;
+    Object.assign(d.style, { left: R() * 100 + '%', top: R() * 100 + '%', width: sz + 'px', height: sz + 'px' });
+    d.style.setProperty('--d', (2.5 + R() * 4).toFixed(1) + 's'); d.style.setProperty('--dl', (-R() * 6).toFixed(1) + 's');
+    box.appendChild(d);
+  }
+}
+/* падающая звезда раз в несколько секунд */
+function meteor() {
+  if (document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const m = document.createElement('i'); m.className = 'meteor';
+    Object.assign(m.style, { left: Math.random() * innerWidth * 0.8 + 'px', top: Math.random() * innerHeight * 0.5 + 'px' });
+    m.style.setProperty('--a', (15 + Math.random() * 30) + 'deg');
+    $('#stars').appendChild(m); setTimeout(() => m.remove(), 1300);
+  }
+  setTimeout(meteor, 6000 + Math.random() * 9000);
+}
+function spaceParallax() {
+  const tile = $('#starTile'); if (!tile || !map) return;
+  const c = map.getCenter();
+  tile.style.transform = `translate(${(-c.lng * 1.2) % 512}px, ${(c.lat * 1.2) % 512}px)`;
+}
+buildSpace(); setTimeout(meteor, 4000);
+let spaceT; addEventListener('resize', () => { clearTimeout(spaceT); spaceT = setTimeout(() => { buildSpace(); spaceParallax(); }, 300); });
 
 /* ---------------- Старт ---------------- */
 document.querySelectorAll('#viewSeg button').forEach(b => { b.classList.toggle('on', b.dataset.view === (S.settings.view || 'countries')); b.onclick = () => setView(b.dataset.view); });
