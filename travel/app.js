@@ -132,6 +132,18 @@ function outlines(fc) {
     return { type: 'Feature', properties: { id: f.properties.id }, geometry: { type: 'MultiLineString', coordinates: lines } };
   }) };
 }
+/* Совсем маленькие страны (меньше ~12 тыс. км²) — точки в центре, чтобы не терялись на карте */
+const SMALL = new Set();
+function smallPoints() {
+  const fs = [];
+  for (const id in META) {
+    const m = META[id];
+    if (!FEAT[id] || id === 'AQ' || !(m.a < 12000)) continue;
+    SMALL.add(id);
+    fs.push({ type: 'Feature', properties: { id }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });
+  }
+  return { type: 'FeatureCollection', features: fs };
+}
 function inRing(pt, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; }
 function inGeom(pt, g) { return polysOf(g).some(p => inRing(pt, p[0]) && !p.slice(1).some(h => inRing(pt, h))); }
 function countryAt(lon, lat) {
@@ -171,6 +183,7 @@ function initMap() {
         countries: { type: 'geojson', data: WORLD, promoteId: 'id', tolerance: 0.2 },
         regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
         cborders: { type: 'geojson', data: outlines(WORLD), promoteId: 'id', tolerance: 0.2 },
+        small: { type: 'geojson', data: smallPoints(), promoteId: 'id' },
         rborders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
         places: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       },
@@ -198,6 +211,21 @@ function initMap() {
         { id: 'reg-line', type: 'line', source: 'rborders', paint: { 'line-color': 'rgba(255,255,255,0.22)', 'line-width': 0.8 } },
         { id: 'reg-sel', type: 'line', source: 'rborders', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 1, 0] } },
         { id: 'sel', type: 'line', source: 'cborders', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.95, 0] } },
+        /* маленькие страны: кружок поверх, чтобы их было видно и в них было легко попасть */
+        { id: 'small-glow', type: 'circle', source: 'small', filter: ['has', 'id'], paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 5, 16],
+          'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#000'],
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 0.35, 0], 6.5, 0],
+          'circle-blur': 0.9,
+        } },
+        { id: 'small-dot', type: 'circle', source: 'small', paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 4.5, 3], 5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8, 5.5]],
+          'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#2c3452'],
+          'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', ['==', ['typeof', ['feature-state', 'col']], 'string'], 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0.28)'],
+          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2.5, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 1],
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 6.5, 0],
+          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 6.5, 0],
+        } },
         { id: 'pl-glow', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 8, 14], 'circle-color': ['get', 'c'], 'circle-opacity': 0.28, 'circle-blur': 0.8 } },
         { id: 'pl-dot', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2.2, 8, 5.5], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 1, 8, 2.5] } },
       ],
@@ -232,6 +260,7 @@ function applyCountries() {
     if (mode === 'country' && id === activeCountry) { col = '#232b44'; glow = null; }
     const st = { col, glow, dim: mode === 'country' && id !== activeCountry, sel: id === selected && mode === 'world' };
     map.setFeatureState({ source: 'countries', id }, st); map.setFeatureState({ source: 'cborders', id }, st);
+    if (SMALL.has(id)) map.setFeatureState({ source: 'small', id }, st);
   }
   renderHud();
 }
@@ -300,6 +329,8 @@ function onMapClick(e) {
     if (c && c.properties.id !== activeCountry) { exitCountry(); keepVisible(e.point); return openCountry(c.properties.id, false); }
     return;
   }
+  const sm = map.getZoom() < 6.5 && map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ['small-dot'] })[0];
+  if (sm) { keepVisible(e.point); return openCountry(sm.properties.id, false); }
   const c = map.queryRenderedFeatures(e.point, { layers: ['land'] })[0];
   if (c) { keepVisible(e.point); openCountry(c.properties.id, false); } else closeSheet();
 }
@@ -906,6 +937,9 @@ async function shareCard() {
     g.fill('evenodd'); g.shadowBlur = 0;
     g.strokeStyle = vis ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.06)'; g.lineWidth = 0.8; g.stroke();
   }
+  SMALL.forEach(id => { if (!isVisited(id)) return; const m = META[id], [x, y] = equalEarth(m.lx, m.ly);
+    g.beginPath(); g.arc(cx + x * sc, cy - y * sc, 4.5, 0, Math.PI * 2); g.fillStyle = colorOf(id); g.shadowColor = colorOf(id); g.shadowBlur = 12; g.fill(); g.shadowBlur = 0;
+    g.lineWidth = 1.5; g.strokeStyle = "rgba(255,255,255,.85)"; g.stroke(); });
   S.places.forEach(p => { const [x, y] = equalEarth(p.lon, p.lat); g.beginPath(); g.arc(cx + x * sc, cy - y * sc, 4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); });
   g.restore();
   // плитки
