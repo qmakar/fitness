@@ -559,7 +559,7 @@ async function enterCountry(id) {
   try { topo = await fetch(`data/regions/${id}.json`).then(r => { if (!r.ok) throw 0; return r.json(); }); }
   catch (e) { return toast('Нет данных о регионах'); }
   regionGeo = topojson.feature(topo, topo.objects[Object.keys(topo.objects)[0]]);
-  regionGeo.features.forEach(f => { f.id = undefined; const r = S.regions[f.properties.id]; if (r && r.n !== f.properties.n) r.n = f.properties.n; });
+  regionGeo.features.forEach(f => { f.id = undefined; const r = S.regions[f.properties.id]; if (r) { r.n = f.properties.n; r.a = f.properties.a || 0; } });
   save();
   mode = 'country'; activeCountry = id; selected = null;
   buildGroups();
