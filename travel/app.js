@@ -350,8 +350,7 @@ function onMapClick(e) {
   if (mode === 'country') {
     const r = map.queryRenderedFeatures(e.point, { layers: ['reg-fill'] })[0];
     if (r) return tapRegion(r.properties.id);
-    const c = map.queryRenderedFeatures(e.point, { layers: ['land'] })[0];
-    if (c && c.properties.id !== activeCountry) { exitCountry(); keepVisible(e.point); return openCountry(c.properties.id, false); }
+    exitCountry();  // нажали мимо регионов страны — сразу обратно к странам
     return;
   }
   const sm = map.getZoom() < 6.5 && map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ['small-dot'] })[0];
@@ -1000,9 +999,25 @@ function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcT
 
 /* ---------------- Старт ---------------- */
 boot().catch(e => { console.error(e); $('#splash .splash-t').textContent = 'Не удалось загрузить карту'; });
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  // новая версия приложения — один раз перезагружаемся, чтобы сразу её показать
-  const had = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+/* Автообновление, как в «Тренировках»: приложение с экрана «Домой» не перезапускается, а просыпается из фона,
+   поэтому при каждом возвращении в него сверяем файлы с сервером и, если они поменялись, перезагружаемся. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  let reloadPending = false, stamp = null;
+  const busy = () => (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || !$('#modal').classList.contains('hidden');
+  const doReload = () => { if (busy()) { reloadPending = true; return; } save(); location.reload(); };
+  const fingerprint = async () => {
+    const t = await Promise.all(['app.js', 'style.css', 'index.html'].map(u => fetch(u, { cache: 'no-store' }).then(r => r.ok ? r.text() : '')));
+    let h = 0; for (const c of t.join('|')) h = (h * 31 + c.charCodeAt(0)) | 0; return h;
+  };
+  fingerprint().then(h => stamp = h).catch(() => { });
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) doReload(); });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const check = async () => {
+      reg.update().catch(() => { });
+      try { const h = await fingerprint(); if (stamp !== null && h !== stamp) doReload(); } catch (e) { }
+    };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (reloadPending) doReload(); else check(); } });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => { });
 }
