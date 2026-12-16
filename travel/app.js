@@ -177,7 +177,7 @@ function initMap() {
 
 /* ---------------- Раскраска ---------------- */
 function applyCountries() {
-  if (!map?.isStyleLoaded()) return;
+  if (!map?.getSource('countries')) return;
   for (const id in FEAT) {
     const c = S.countries[id];
     let col = null, glow = null;
