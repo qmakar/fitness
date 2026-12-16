@@ -177,13 +177,19 @@ async function boot() {
   renderHud();
 }
 
+function applyProjection() {
+  document.body.classList.toggle('flat', !S.settings.globe);
+  map.setProjection({ type: S.settings.globe ? 'globe' : 'mercator' });
+  map.resize();
+}
 function initMap() {
+  document.body.classList.toggle('flat', !S.settings.globe);
   map = new maplibregl.Map({
     container: 'map',
     attributionControl: false,
     center: [40, 35], zoom: 1.35, minZoom: 0.6, maxZoom: 12,
     dragRotate: false, pitchWithRotate: false, touchPitch: false,
-    renderWorldCopies: false,
+    renderWorldCopies: true,
     style: {
       version: 8,
       projection: { type: S.settings.globe ? 'globe' : 'mercator' },
@@ -231,18 +237,21 @@ function initMap() {
         { id: 'sel', type: 'line', source: 'cborders', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.95, 0] } },
         /* маленькие страны: кружок поверх, чтобы их было видно и в них было легко попасть */
         { id: 'small-glow', type: 'circle', source: 'small', filter: ['has', 'id'], paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['==', ['get', 'p'], 1], 5, 9], 5, ['case', ['==', ['get', 'p'], 1], 9, 16]],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 3, 7, 6, 15],
           'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#000'],
           'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 0.35, 0], 6.5, 0],
           'circle-blur': 0.9,
         } },
         { id: 'small-dot', type: 'circle', source: 'small', paint: {
+          // вдали кружки маленькие (особенно серые), с приближением — нормального размера
           'circle-radius': ['interpolate', ['linear'], ['zoom'],
-            1, ['case', ['==', ['get', 'p'], 1], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 2.6, 1.8], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 5, 3.6]],
-            5, ['case', ['==', ['get', 'p'], 1], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 4.5, 3], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8.5, 6]]],
+            1, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 2.4, 1.3],
+            3, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 3.6, 2.2],
+            5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 6, 4.2],
+            7, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8.5, 6]],
           'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#3a4468'],
           'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', ['==', ['typeof', ['feature-state', 'col']], 'string'], 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0.5)'],
-          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2, ['==', ['get', 'p'], 1], 0.6, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 1],
+          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 0.7],
           'circle-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'act'], false], 0, ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
           'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'act'], false], 0, ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
         } },
@@ -762,7 +771,7 @@ $('#pinOk').onclick = () => {
 };
 $('#btnLocate').onclick = () => {
   S.settings.globe = !S.settings.globe; save();
-  map.setProjection({ type: S.settings.globe ? 'globe' : 'mercator' });
+  applyProjection();
   toast(S.settings.globe ? '🌍 Глобус' : '🗺 Плоская карта');
 };
 
@@ -984,7 +993,7 @@ function renderMore() {
     <p style="color:var(--dim-2);font-size:12px;text-align:center;margin-top:20px;line-height:1.5">Границы и города: Natural Earth (общественное достояние).<br>Поиск в интернете: © OpenStreetMap. Карта: MapLibre.</p>`;
   const b = $('#moreBody');
   b.querySelectorAll('[data-pal]').forEach(x => x.onclick = () => { S.settings.palette = x.dataset.pal; save(); applyCountries(); if (regionGeo) applyRegions(); refreshVisitedRegions(); renderMore(); toast('🎨 ' + PALETTES[x.dataset.pal].n); });
-  b.querySelectorAll('[data-globe]').forEach(x => x.onclick = () => { S.settings.globe = x.dataset.globe === '1'; save(); map.setProjection({ type: S.settings.globe ? 'globe' : 'mercator' }); renderMore(); });
+  b.querySelectorAll('[data-globe]').forEach(x => x.onclick = () => { S.settings.globe = x.dataset.globe === '1'; save(); applyProjection(); renderMore(); });
   $('#mCard').onclick = shareCard;
   $('#mCsv').onclick = exportCsv;
   $('#mJson').onclick = () => shareFile(new Blob([JSON.stringify({ app: 'travel', v: 1, date: new Date().toISOString(), ...S }, null, 1)], { type: 'application/json' }), `путешествия-${today()}.json`);

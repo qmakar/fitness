@@ -305,3 +305,6 @@ h2.sec { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; colo
 #viewSeg { position: fixed; z-index: 5; left: 12px; top: calc(var(--st) + 84px); display: flex; padding: 3px; border-radius: 14px; gap: 2px; }
 #viewSeg button { padding: 7px 14px; border-radius: 11px; font-size: 13px; font-weight: 650; color: var(--dim); }
 #viewSeg button.on { background: rgba(255,255,255,.13); color: var(--text); }
+
+/* плоская карта начинается под шапкой — так верх карты можно увидеть целиком */
+body.flat #map { top: calc(var(--st) + 82px); }
