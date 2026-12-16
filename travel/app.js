@@ -571,7 +571,6 @@ async function enterCountry(id) {
   refreshVisitedRegions();
   $('#cbTitle').textContent = `${flag(id)} ${cname(id)}`;
   updateCountryBar();
-  flyCountry(id, { bottom: 140 });
   if (!regionCount(id)) toast('Нажимайте на регионы, где были');
 }
 function updateCountryBar() {
