@@ -1,5 +1,5 @@
 // Offline cache: network first, fall back to cache when offline.
-const CACHE = 'reader-v1';
+const CACHE = 'reader-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));

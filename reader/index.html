@@ -62,9 +62,13 @@
   .tick.t { top: 0; } .tick.b { bottom: 0; }
   #word { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: baseline;
     font-size: var(--fs, 40px); font-weight: 500; line-height: 1.2; white-space: pre; min-height: 1.2em; }
-  #wl { text-align: right; overflow: hidden; }
+  #wl, #wr { display: flex; align-items: baseline; overflow: hidden; }
+  #wl { justify-content: flex-end; }   /* overflow goes to the left */
+  #wr { justify-content: flex-start; }
+  #wl > span, #wr > span { flex: none; }
   #wm { color: var(--red); }
-  #wr { text-align: left; overflow: hidden; }
+  .nb { color: #55555d; }
+  #wp { margin-right: .35em; } #wn { margin-left: .35em; }
   #context { position: absolute; left: 0; right: 0; top: calc(50% + 70px); bottom: 0; overflow: hidden;
     color: var(--dim); font-size: 16px; line-height: 1.55; -webkit-mask-image: linear-gradient(#000 60%, transparent); }
   #context span.cur { color: var(--text); background: rgba(255,69,58,.25); border-radius: 4px; padding: 0 2px; }
@@ -135,7 +139,7 @@
     <div id="hint">Нажмите на слово или ▶, чтобы начать</div>
     <div class="frame">
       <div class="tick t"></div><div class="tick b"></div>
-      <div id="word"><span id="wl"></span><span id="wm"></span><span id="wr"></span></div>
+      <div id="word"><div id="wl"><span id="wp" class="nb"></span><span id="wlc"></span></div><span id="wm"></span><div id="wr"><span id="wrc"></span><span id="wn" class="nb"></span></div></div>
     </div>
     <div id="context"></div>
   </div>
@@ -171,6 +175,10 @@
     <div class="lbl">Плавный старт<small>Первые слова после паузы идут медленнее</small></div>
     <label class="sw"><input type="checkbox" id="optRamp"><i></i></label>
   </div>
+  <div class="row">
+    <div class="lbl">Соседние слова<small>Серым показывать предыдущее и следующее слово</small></div>
+    <label class="sw"><input type="checkbox" id="optNb"><i></i></label>
+  </div>
   <div>
     <div class="row"><div class="lbl">Размер слова</div><span id="fsVal"></span></div>
     <input type="range" id="optFs" min="24" max="72" step="2">
@@ -187,7 +195,7 @@ const $ = s => document.querySelector(s);
 /* =====================================================================
    Settings
    ===================================================================== */
-const settings = Object.assign({ wpm: 300, pauses: true, ramp: true, fs: 40 },
+const settings = Object.assign({ wpm: 300, pauses: true, ramp: true, nb: true, fs: 40 },
   JSON.parse(localStorage.getItem('rsvp-settings') || '{}'));
 const saveSettings = () => localStorage.setItem('rsvp-settings', JSON.stringify(settings));
 const PRESETS = [200, 300, 400, 500, 700, 900];
@@ -529,27 +537,31 @@ async function savePos(force) {
 }
 
 const isSentenceEnd = w => w.endsWith('\n') || /[.!?…]["'»”’)\]]*$/.test(w);
-function orpIndex(w) {
-  const m = w.match(/[\p{L}\p{N}]/u);
-  const start = m ? m.index : 0;
-  const core = w.slice(start).replace(/[^\p{L}\p{N}]+$/u, '');
-  const n = core.length;
-  const k = n <= 1 ? 0 : n <= 5 ? 1 : n <= 9 ? 2 : n <= 13 ? 3 : 4;
-  return Math.min(start + k, Math.max(0, w.length - 1));
+// Index (in code points) of the middle letter; leading/trailing punctuation is ignored.
+function middleIndex(chars) {
+  const isL = c => /[\p{L}\p{N}]/u.test(c);
+  let a = 0, b = chars.length - 1;
+  while (a < b && !isL(chars[a])) a++;
+  while (b > a && !isL(chars[b])) b--;
+  return a + Math.floor((b - a) / 2);
 }
 
 function render() {
   const raw = words[pos] || '';
   const w = raw.replace('\n', '');
   const chars = [...w];  // code points, not UTF-16 units
-  const i = Math.min(orpIndex(w), chars.length - 1);
-  const wordEl = $('#word'), wl = $('#wl'), wr = $('#wr');
+  const i = Math.max(0, middleIndex(chars));
+  const wordEl = $('#word'), wlc = $('#wlc'), wrc = $('#wrc');
   wordEl.style.setProperty('--fs', settings.fs + 'px');
-  wl.textContent = chars.slice(0, Math.max(0, i)).join('');
+  wlc.textContent = chars.slice(0, i).join('');
   $('#wm').textContent = chars[i] || '';
-  wr.textContent = chars.slice(i + 1).join('');
-  // shrink long words so both halves fit on screen
-  const ratio = Math.min(1, wl.clientWidth / (wl.scrollWidth || 1), wr.clientWidth / (wr.scrollWidth || 1));
+  wrc.textContent = chars.slice(i + 1).join('');
+  const nb = j => (settings.nb && words[j] ? words[j].replace('\n', '') : '');
+  $('#wp').textContent = nb(pos - 1);
+  $('#wn').textContent = nb(pos + 1);
+  // shrink long words so both halves of the current word fit (neighbours may be clipped)
+  const col = $('#wl').clientWidth;
+  const ratio = Math.min(1, col / (wlc.offsetWidth || 1), col / (wrc.offsetWidth || 1));
   if (ratio < 1) wordEl.style.setProperty('--fs', Math.floor(settings.fs * ratio * 0.96) + 'px');
   $('#seek').value = pos;
   const pct = words.length > 1 ? Math.floor(pos / (words.length - 1) * 100) : 0;
@@ -666,7 +678,7 @@ window.addEventListener('popstate', () => { if (book && location.hash !== '#read
 /* ---------- settings sheet ---------- */
 function openSheet() {
   pause();
-  $('#optPauses').checked = settings.pauses; $('#optRamp').checked = settings.ramp;
+  $('#optPauses').checked = settings.pauses; $('#optRamp').checked = settings.ramp; $('#optNb').checked = settings.nb;
   $('#optFs').value = settings.fs; $('#fsVal').textContent = settings.fs + ' pt';
   $('#sheet').classList.remove('hidden'); $('#sheetbg').classList.remove('hidden');
 }
@@ -676,6 +688,7 @@ $('#closeSheet').onclick = closeSheet;
 $('#sheetbg').onclick = closeSheet;
 $('#optPauses').onchange = e => { settings.pauses = e.target.checked; saveSettings(); };
 $('#optRamp').onchange = e => { settings.ramp = e.target.checked; saveSettings(); };
+$('#optNb').onchange = e => { settings.nb = e.target.checked; saveSettings(); render(); };
 $('#optFs').oninput = e => { settings.fs = +e.target.value; $('#fsVal').textContent = settings.fs + ' pt'; saveSettings(); render(); };
 
 /* ---------- start ---------- */
