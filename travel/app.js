@@ -132,18 +132,33 @@ function outlines(fc) {
     return { type: 'Feature', properties: { id: f.properties.id }, geometry: { type: 'MultiLineString', coordinates: lines } };
   }) };
 }
-/* Совсем маленькие страны (меньше 2,2 тыс. км², плюс россыпи островов) — точки в центре, чтобы не терялись на карте */
+/* Мини-страны (меньше 2,2 тыс. км²) — кружок; островные государства — точка на каждом острове,
+   чтобы при отдалении архипелаги не превращались в одну точку и не пропадали */
 const SMALL = new Set();
 function smallPoints() {
   const fs = [];
   for (const id in META) {
-    const m = META[id];
-    if (!FEAT[id] || id === 'AQ' || !(m.a < 2200 || id === 'PF' || id === 'CV')) continue;
-    SMALL.add(id);
-    fs.push({ type: 'Feature', properties: { id }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });
+    const m = META[id], f = FEAT[id];
+    if (!f || id === 'AQ') continue;
+    const parts = polysOf(f.geometry);
+    const arch = (parts.length >= 5 && m.a < 30000) || (parts.length >= 2 && m.a < 3000);
+    if (arch) {
+      SMALL.add(id);
+      const pts = [];
+      parts.forEach(p => {
+        const r = p[0], lon = r.reduce((s, c) => s + c[0], 0) / r.length, lat = r.reduce((s, c) => s + c[1], 0) / r.length;
+        if (pts.some(q => Math.abs(q[0] - lon) < 0.12 && Math.abs(q[1] - lat) < 0.12)) return;  // слишком близкие острова — одна точка
+        pts.push([lon, lat]);
+      });
+      pts.forEach(c => fs.push({ type: 'Feature', properties: { id, p: 1 }, geometry: { type: 'Point', coordinates: c } }));
+    } else if (m.a < 2200) {
+      SMALL.add(id);
+      fs.push({ type: 'Feature', properties: { id, p: 0 }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });
+    }
   }
-  return { type: 'FeatureCollection', features: fs };
+  return SMALLFC = { type: 'FeatureCollection', features: fs };
 }
+let SMALLFC = null;
 function inRing(pt, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; }
 function inGeom(pt, g) { return polysOf(g).some(p => inRing(pt, p[0]) && !p.slice(1).some(h => inRing(pt, h))); }
 function countryAt(lon, lat) {
@@ -217,18 +232,20 @@ function initMap() {
         { id: 'sel', type: 'line', source: 'cborders', paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.95, 0] } },
         /* маленькие страны: кружок поверх, чтобы их было видно и в них было легко попасть */
         { id: 'small-glow', type: 'circle', source: 'small', filter: ['has', 'id'], paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 5, 16],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['==', ['get', 'p'], 1], 5, 9], 5, ['case', ['==', ['get', 'p'], 1], 9, 16]],
           'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#000'],
           'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 0.35, 0], 6.5, 0],
           'circle-blur': 0.9,
         } },
         { id: 'small-dot', type: 'circle', source: 'small', paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 5, 3.6], 5, ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8.5, 6]],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'],
+            1, ['case', ['==', ['get', 'p'], 1], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 2.6, 1.8], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 5, 3.6]],
+            5, ['case', ['==', ['get', 'p'], 1], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 4.5, 3], ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], 8.5, 6]]],
           'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#3a4468'],
           'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', ['==', ['typeof', ['feature-state', 'col']], 'string'], 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0.5)'],
-          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2.5, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 1],
-          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 6.5, 0],
-          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 6.5, 0],
+          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2, ['==', ['get', 'p'], 1], 0.6, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 1],
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
+          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
         } },
         { id: 'pl-glow', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 8, 14], 'circle-color': ['get', 'c'], 'circle-opacity': 0.28, 'circle-blur': 0.8 } },
         { id: 'pl-dot', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2.2, 8, 5.5], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 1, 8, 2.5] } },
@@ -415,7 +432,7 @@ function onMapClick(e) {
     exitCountry();  // нажали мимо регионов страны — сразу обратно к странам
     return;
   }
-  const sm = map.getZoom() < 6.5 && map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ['small-dot'] })[0];
+  const sm = map.getZoom() < 7.5 && map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ['small-dot'] })[0];
   if (sm) { keepVisible(e.point); return openCountry(sm.properties.id, false); }
   const c = map.queryRenderedFeatures(e.point, { layers: ['land'] })[0];
   if (c) { keepVisible(e.point); openCountry(c.properties.id, false); } else closeSheet();
@@ -1036,8 +1053,8 @@ async function shareCard() {
     g.fill('evenodd'); g.shadowBlur = 0;
     g.strokeStyle = vis ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.06)'; g.lineWidth = 0.8; g.stroke();
   }
-  SMALL.forEach(id => { if (!isVisited(id)) return; const m = META[id], [x, y] = equalEarth(m.lx, m.ly);
-    g.beginPath(); g.arc(cx + x * sc, cy - y * sc, 4.5, 0, Math.PI * 2); g.fillStyle = colorOf(id); g.shadowColor = colorOf(id); g.shadowBlur = 12; g.fill(); g.shadowBlur = 0;
+  (SMALLFC?.features || []).forEach(sf => { const id = sf.properties.id; if (!isVisited(id)) return; const [x, y] = equalEarth(...sf.geometry.coordinates);
+    g.beginPath(); g.arc(cx + x * sc, cy - y * sc, sf.properties.p ? 2.6 : 4.5, 0, Math.PI * 2); g.fillStyle = colorOf(id); g.shadowColor = colorOf(id); g.shadowBlur = 12; g.fill(); g.shadowBlur = 0;
     g.lineWidth = 1.5; g.strokeStyle = "rgba(255,255,255,.85)"; g.stroke(); });
   S.places.forEach(p => { const [x, y] = equalEarth(p.lon, p.lat); g.beginPath(); g.arc(cx + x * sc, cy - y * sc, 4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); });
   g.restore();
