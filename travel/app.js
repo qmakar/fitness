@@ -7,9 +7,39 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const CONT_COL = { 'Европа': '#6f8bff', 'Азия': '#ff5f9e', 'Африка': '#ffa94d', 'Северная Америка': '#2fd0b5', 'Южная Америка': '#93dd5c', 'Океания': '#4cc3ff', 'Антарктида': '#c9d3ff' };
+/* Регионы мира: свои цвета, соседние регионы заметно различаются */
+const WREG = [
+  { k: 'neu', n: 'Северная Европа', c: '#5b8cff', s: ['Northern Europe'] },
+  { k: 'weu', n: 'Западная Европа', c: '#a17bff', s: ['Western Europe'] },
+  { k: 'seu', n: 'Южная Европа', c: '#ff6f91', s: ['Southern Europe'] },
+  { k: 'eeu', n: 'Восточная Европа', c: '#36c9b4', s: ['Eastern Europe'] },
+  { k: 'cau', n: 'Кавказ', c: '#ffd166', ids: ['GE', 'AM', 'AZ'] },
+  { k: 'me', n: 'Ближний Восток', c: '#ff9f43', s: ['Western Asia'], ids: ['IR'] },
+  { k: 'ca', n: 'Средняя Азия', c: '#c084fc', s: ['Central Asia'] },
+  { k: 'sa', n: 'Южная Азия', c: '#f15bb5', s: ['Southern Asia'] },
+  { k: 'ea', n: 'Восточная Азия', c: '#ff5a5f', s: ['Eastern Asia'] },
+  { k: 'sea', n: 'Юго-Восточная Азия', c: '#2ee59d', s: ['South-Eastern Asia'] },
+  { k: 'naf', n: 'Северная Африка', c: '#e6c35c', s: ['Northern Africa'] },
+  { k: 'waf', n: 'Западная Африка', c: '#9bd45f', s: ['Western Africa'] },
+  { k: 'maf', n: 'Центральная Африка', c: '#4cc9f0', s: ['Middle Africa'] },
+  { k: 'eaf', n: 'Восточная Африка', c: '#ff8c42', s: ['Eastern Africa'] },
+  { k: 'saf', n: 'Южная Африка', c: '#b388eb', s: ['Southern Africa'] },
+  { k: 'nam', n: 'Северная Америка', c: '#4895ef', s: ['Northern America'] },
+  { k: 'cam', n: 'Центральная Америка', c: '#ff70a6', s: ['Central America'] },
+  { k: 'car', n: 'Карибы', c: '#ffd670', s: ['Caribbean'] },
+  { k: 'sam', n: 'Южная Америка', c: '#7ae582', s: ['South America'] },
+  { k: 'oce', n: 'Австралия и Океания', c: '#56cfe1', s: ['Australia and New Zealand', 'Melanesia', 'Micronesia', 'Polynesia', 'Seven seas (open ocean)'] },
+  { k: 'ant', n: 'Антарктида', c: '#cfd8ff', s: ['Antarctica'] },
+];
+const WREG_BY = {};
+function wreg(id) {
+  if (WREG_BY[id]) return WREG_BY[id];
+  const sub = META[id]?.s;
+  return WREG_BY[id] = WREG.find(r => r.ids?.includes(id)) || WREG.find(r => r.s?.includes(sub)) || WREG[WREG.length - 2];
+}
 const PALETTES = {
-  cont: { n: 'По частям света', d: 'Свой цвет у каждой части света, соседние страны — оттенками' },
-  contflat: { n: 'Части света ровно', d: 'Один цвет на всю часть света' },
+  world: { n: 'По регионам мира', d: 'Европа, Ближний Восток, Юго-Восточная Азия… — у каждого свой цвет' },
+  cont: { n: 'По частям света', d: 'Шесть частей света, соседние страны — оттенками' },
   mono: { n: 'Один цвет', d: 'Все посещённые страны одним цветом' },
 };
 const SHADE = [0, -8, 7, -3, 11, -12, 4];
@@ -27,11 +57,11 @@ const MON_N = ['Январь', 'Февраль', 'Март', 'Апрель', 'М
 
 /* ---------------- Состояние ---------------- */
 let S = load();
-function blank() { return { countries: {}, regions: {}, places: [], settings: { palette: 'cont', globe: true } }; }
+function blank() { return { countries: {}, regions: {}, places: [], settings: { palette: 'world', globe: true, pv: 2 } }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.countries) { s.regions ||= {}; s.places ||= []; s.settings = { ...blank().settings, ...(s.settings || {}) }; if (!PALETTES[s.settings.palette]) s.settings.palette = 'cont'; return s; }
+    if (s && s.countries) { s.regions ||= {}; s.places ||= []; s.settings = { ...blank().settings, ...(s.settings || {}) }; if (!PALETTES[s.settings.palette] || s.settings.pv !== 2) { s.settings.palette = 'world'; s.settings.pv = 2; } return s; }
   } catch (e) { }
   return blank();
 }
@@ -57,8 +87,8 @@ function shade(hex, dl) {
 function colorOf(id) {
   const m = META[id], p = S.settings.palette;
   if (p === 'mono') return '#ff5fa2';
-  const base = CONT_COL[m?.c] || '#ff5fa2';
-  return p === 'contflat' ? base : shade(base, SHADE[((m?.mc || 1) - 1) % SHADE.length]);
+  const base = p === 'world' ? wreg(id).c : (CONT_COL[m?.c] || '#ff5fa2');
+  return shade(base, SHADE[((m?.mc || 1) - 1) % SHADE.length] * (p === 'world' ? 0.6 : 1));
 }
 function isVisited(id) { const c = S.countries[id]; return !!c && (c.s === 'visited' || c.s === 'lived'); }
 function cname(id) { return META[id]?.n || id; }
@@ -318,7 +348,7 @@ function closeSheet() {
 /* Карточка занимает нижнюю половину: если нажатое место под ней — сдвигаем карту, не меняя масштаб */
 function keepVisible(pt) {
   if (innerWidth >= 760) return;
-  const top = innerHeight * 0.48, want = innerHeight * 0.3;
+  const top = innerHeight * 0.64, want = innerHeight * 0.35;
   if (pt.y > top - 30) map.panBy([0, pt.y - want], { duration: 500 });
 }
 const X_BTN = `<button class="sh-x" data-close><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
@@ -341,7 +371,7 @@ $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]'
 /* ----- Страна ----- */
 function openCountry(id, fly = true) {
   if (!META[id]) return;
-  if (mode === 'world') { select(id); if (fly) flyCountry(id, { bottom: Math.round(innerHeight * 0.5) + 10 }); }
+  if (mode === 'world') { select(id); if (fly) flyCountry(id, { bottom: Math.round(innerHeight * 0.36) + 10 }); }
   renderCountrySheet(id);
 }
 function flyCountry(id, pad = {}) {
@@ -352,7 +382,7 @@ function flyCountry(id, pad = {}) {
 function renderCountrySheet(id) {
   const m = META[id], c = S.countries[id] || {}, rc = regionCount(id), pls = placesIn(id);
   const visits = (c.visits || []).slice().sort((a, b) => (b.f || '').localeCompare(a.f || ''));
-  const sub = [m.c, m.t === 1 ? null : 'территория'].filter(Boolean).join(' · ');
+  const sub = [wreg(id).n, m.t === 1 ? null : 'территория'].filter(Boolean).join(' · ');
   const hasRegions = (m.r || 0) > 1;
   openSheet(`
     <div class="sh-head"><div class="sh-flag">${flag(id)}</div><div class="sh-tit"><div class="sh-t">${esc(m.n)}</div><div class="sh-s">${esc(sub)}</div></div>${X_BTN}</div>
@@ -762,6 +792,11 @@ function renderStats() {
     </div>
     <h2 class="sec">Континенты</h2>
     <div class="conts">${conts.map(c => `<div class="cont">${ring(c.vis / c.tot * 100, 64, 7, undefined, S.settings.palette === 'mono' ? null : CONT_COL[c.c]).replace('<svg', '<svg class="r"')}<div class="cont-n">${c.vis}<span style="color:var(--dim);font-weight:600"> / ${c.tot}</span></div><div class="cont-l">${CONT_SHORT[c.c] || c.c}</div></div>`).join('')}</div>`;
+  const wr = WREG.filter(r => r.k !== 'ant').map(r => {
+    const all = Object.keys(META).filter(id => META[id].t === 1 && wreg(id) === r);
+    return { r, tot: all.length, vis: all.filter(id => isVisited(id)).length };
+  }).filter(x => x.tot).sort((a, b) => b.vis / b.tot - a.vis / a.tot || b.vis - a.vis);
+  if (s.ids.length) html += `<h2 class="sec">Регионы мира</h2><div class="card">${wr.map(x => `<div class="rank"><i class="wdot" style="background:${x.r.c}"></i><div class="rank-m"><div class="rank-t">${x.r.n}<span>${x.vis} / ${x.tot}</span></div><div class="mini-bar"><i style="width:${x.vis / x.tot * 100}%;background:${x.r.c}"></i></div></div></div>`).join('')}</div>`;
   if (yrs.length) html += `<h2 class="sec">Стран по годам</h2><div class="card"><div class="years">${yrs.map(y => `<div class="yr"><i style="height:${(byYear[y]?.size || 0) / maxY * 100}%">${byYear[y]?.size ? `<b>${byYear[y].size}</b>` : ''}</i><span>${String(y).slice(yrs.length > 8 ? 2 : 0)}</span></div>`).join('')}</div>
     <div style="display:flex;gap:16px;margin-top:14px;color:var(--dim);font-size:13px;flex-wrap:wrap">${best ? `<span>Рекорд: <b style="color:var(--text)">${best}</b> — ${pl(byYear[best].size, 'страна', 'страны', 'стран')}</span>` : ''}<span>Новых в ${yrs[yrs.length - 1]}: <b style="color:var(--text)">${newPerYear[yrs[yrs.length - 1]]}</b></span></div></div>`;
   if (regRank.length) html += `<h2 class="sec">Изучено регионов</h2><div class="card">${regRank.map(r => `<div class="rank"><div class="flag">${flag(r.id)}</div><div class="rank-m"><div class="rank-t">${esc(cname(r.id))}<span>${r.n} / ${r.t}</span></div><div class="mini-bar"><i style="width:${r.n / r.t * 100}%"></i></div></div></div>`).join('')}</div>`;
@@ -777,8 +812,8 @@ function renderMore() {
   const p = S.settings.palette;
   $('#moreBody').innerHTML = `<h1 class="title">Ещё</h1>
     <h2 class="sec">Цвета карты</h2>
-    <div class="card flush">${Object.entries(PALETTES).map(([k, v]) => `<button class="list-btn pal-row" data-pal="${k}"><span class="pal-sw">${(k === 'mono' ? ['#ff5fa2'] : CONTS.map(c => CONT_COL[c])).map(c => `<i style="background:${c}"></i>`).join('')}</span><span style="flex:1">${v.n}<span class="lb-s">${v.d}</span></span>${p === k ? '<span class="ok-mark">✓</span>' : ''}</button>`).join('')}</div>
-    <div class="legend">${CONTS.map(c => `<span><i style="background:${CONT_COL[c]}"></i>${CONT_SHORT[c] || c}</span>`).join('')}</div>
+    <div class="card flush">${Object.entries(PALETTES).map(([k, v]) => `<button class="list-btn pal-row" data-pal="${k}"><span class="pal-sw">${(k === 'mono' ? ['#ff5fa2'] : k === 'world' ? ['#5b8cff', '#ff9f43', '#c084fc', '#2ee59d', '#ff5a5f', '#4cc9f0'] : CONTS.map(c => CONT_COL[c])).map(c => `<i style="background:${c}"></i>`).join('')}</span><span style="flex:1">${v.n}<span class="lb-s">${v.d}</span></span>${p === k ? '<span class="ok-mark">✓</span>' : ''}</button>`).join('')}</div>
+    ${p === 'mono' ? '' : `<div class="legend">${(p === 'world' ? WREG.filter(r => r.k !== 'ant').map(r => [r.n, r.c]) : CONTS.map(c => [CONT_SHORT[c] || c, CONT_COL[c]])).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`}
     <h2 class="sec">Вид</h2>
     <div class="seg"><button data-globe="1" class="${S.settings.globe ? 'on' : ''}">🌍 Глобус</button><button data-globe="0" class="${!S.settings.globe ? 'on' : ''}">🗺 Плоская карта</button></div>
     <h2 class="sec">Поделиться и выгрузить</h2>
