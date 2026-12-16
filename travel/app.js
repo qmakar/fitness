@@ -288,6 +288,20 @@ function buildGroups(geo = regionGeo) {
   if (geo === regionGeo) GROUPS = gs;
   return gs;
 }
+/* Если регионы страны пересобраны (реформы), переносим старые отметки на новые регионы */
+function migrateRegions(iso, geo) {
+  const ids = new Set(geo.features.map(f => f.properties.id)), map2 = {};
+  geo.features.forEach(f => [].concat(f.properties.old || []).forEach(o => map2[o] = f));
+  let changed = false;
+  for (const k of Object.keys(S.regions)) {
+    const r = S.regions[k]; if (r.c !== iso || ids.has(k)) continue;
+    const f = map2[k]; delete S.regions[k]; changed = true;
+    if (!f) continue;
+    const n = S.regions[f.properties.id] ||= { c: iso, n: f.properties.n, a: f.properties.a || 0, v: [] };
+    (r.v || []).forEach(v => { if (!n.v.some(x => x.f === v.f && x.t === v.t)) n.v.push(v); });
+  }
+  if (changed) save();
+}
 /* Режим «Регионы»: на всей карте закрашены только отмеченные регионы */
 const REGCACHE = {};
 async function loadRegions(iso) {
@@ -295,6 +309,7 @@ async function loadRegions(iso) {
   const topo = await fetch(`data/regions/${iso}.json`).then(r => r.json());
   const geo = topojson.feature(topo, topo.objects[Object.keys(topo.objects)[0]]);
   geo.features.forEach(f => { f.id = undefined; });
+  migrateRegions(iso, geo);
   return REGCACHE[iso] = { geo, groups: buildGroups(geo) };
 }
 const regionsView = () => S.settings.view === 'regions';
@@ -559,6 +574,7 @@ async function enterCountry(id) {
   try { topo = await fetch(`data/regions/${id}.json`).then(r => { if (!r.ok) throw 0; return r.json(); }); }
   catch (e) { return toast('Нет данных о регионах'); }
   regionGeo = topojson.feature(topo, topo.objects[Object.keys(topo.objects)[0]]);
+  migrateRegions(id, regionGeo);
   regionGeo.features.forEach(f => { f.id = undefined; const r = S.regions[f.properties.id]; if (r) { r.n = f.properties.n; r.a = f.properties.a || 0; } });
   save();
   mode = 'country'; activeCountry = id; selected = null;
