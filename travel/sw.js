@@ -1,22 +1,31 @@
-// Офлайн-кэш: сначала сеть (всегда сверяясь с сервером, чтобы обновления приходили сразу), без сети — из кэша. Карта и данные регионов кэшируются по мере открытия.
+// Как в «Тренировках»: сеть в приоритете (правки приходят сразу), без сети — из кэша.
 const CACHE = 'travel-v9';
-const ASSETS = ['./', './index.html', './style.css?v=9', './app.js?v=9', './manifest.webmanifest', './icon-180.png', './icon-512.png',
-  './vendor/maplibre-gl.js', './vendor/maplibre-gl.css', './vendor/topojson-client.min.js',
-  './data/meta.json', './data/countries.json', './data/cities.json'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
+  'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
+  'data/meta.json', 'data/countries.json', 'data/cities.json'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
-  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('travel-') && k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('travel-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
-  e.respondWith(
-    fetch(e.request.mode === 'navigate' ? e.request.url : e.request, { cache: 'no-cache' }).then(r => {
-      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3500);
+      const res = await fetch(req, { signal: ctrl.signal, cache: 'no-cache' });
+      clearTimeout(t);
+      if (res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (err) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
+      return Response.error();
+    }
+  })());
 });

@@ -3,7 +3,6 @@
    Данные хранятся только в localStorage телефона. */
 
 const KEY = 'travel-v1';
-const VERSION = '9 · 16 декабря';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -858,7 +857,7 @@ function renderMore() {
     <h2 class="sec">На телефоне</h2>
     <div class="card flush"><div class="list-btn" style="cursor:default"><span class="ic">${IC.phone}</span><span>Добавьте на экран «Домой»<span class="lb-s">В Safari: «Поделиться» → «На экран Домой». Приложение работает без интернета, данные хранятся только на телефоне.</span></span></div></div>
     <div style="margin-top:22px"><button class="btn danger block" id="mReset">Удалить все отметки</button></div>
-    <p style="color:var(--dim-2);font-size:12px;text-align:center;margin-top:20px;line-height:1.5">Версия ${VERSION}<br>Границы и города: Natural Earth (общественное достояние).<br>Поиск в интернете: © OpenStreetMap. Карта: MapLibre.</p>`;
+    <p style="color:var(--dim-2);font-size:12px;text-align:center;margin-top:20px;line-height:1.5">Границы и города: Natural Earth (общественное достояние).<br>Поиск в интернете: © OpenStreetMap. Карта: MapLibre.</p>`;
   const b = $('#moreBody');
   b.querySelectorAll('[data-pal]').forEach(x => x.onclick = () => { S.settings.palette = x.dataset.pal; save(); applyCountries(); if (regionGeo) applyRegions(); renderMore(); toast('🎨 ' + PALETTES[x.dataset.pal].n); });
   b.querySelectorAll('[data-globe]').forEach(x => x.onclick = () => { S.settings.globe = x.dataset.globe === '1'; save(); map.setProjection({ type: S.settings.globe ? 'globe' : 'mercator' }); renderMore(); });
