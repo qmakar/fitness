@@ -132,13 +132,13 @@ function outlines(fc) {
     return { type: 'Feature', properties: { id: f.properties.id }, geometry: { type: 'MultiLineString', coordinates: lines } };
   }) };
 }
-/* Совсем маленькие страны (меньше 3 тыс. км², плюс россыпи островов) — точки в центре, чтобы не терялись на карте */
+/* Совсем маленькие страны (меньше 2,2 тыс. км², плюс россыпи островов) — точки в центре, чтобы не терялись на карте */
 const SMALL = new Set();
 function smallPoints() {
   const fs = [];
   for (const id in META) {
     const m = META[id];
-    if (!FEAT[id] || id === 'AQ' || !(m.a < 3000 || id === 'PF' || id === 'CV')) continue;
+    if (!FEAT[id] || id === 'AQ' || !(m.a < 2200 || id === 'PF' || id === 'CV')) continue;
     SMALL.add(id);
     fs.push({ type: 'Feature', properties: { id }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });
   }
