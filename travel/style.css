@@ -67,17 +67,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .cb-progress i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .5s; }
 
 #fab, #btnLocate { position: fixed; z-index: 5; right: 14px; width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; }
-#fab { bottom: calc(var(--sb) + 78px); background: var(--grad); border: 0; box-shadow: 0 10px 30px rgba(255, 95, 162, .35); color: #fff; }
+#fab { bottom: calc(var(--sb) * .35 + 64px); background: var(--grad); border: 0; box-shadow: 0 10px 30px rgba(255, 95, 162, .35); color: #fff; }
 #fab svg { width: 26px; height: 26px; stroke-width: 2; }
-#btnLocate { bottom: calc(var(--sb) + 142px); width: 46px; height: 46px; right: 18px; border-radius: 15px; }
+#btnLocate { bottom: calc(var(--sb) * .35 + 128px); width: 46px; height: 46px; right: 18px; border-radius: 15px; }
 #btnLocate svg { width: 22px; height: 22px; }
 #fab:active, #btnLocate:active { transform: scale(.94); }
 
 /* ---------- Вкладки ---------- */
-#tabs { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: calc(62px + var(--sb)); padding-bottom: var(--sb) !important; border-radius: 22px 22px 0 0; border-bottom: 0; border-left: 0; border-right: 0; background: rgba(12, 15, 26, .9);
+#tabs { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: calc(50px + var(--sb) * .35); padding-bottom: calc(var(--sb) * .35) !important; border-radius: 22px 22px 0 0; border-bottom: 0; border-left: 0; border-right: 0; background: rgba(12, 15, 26, .9);
   display: flex; justify-content: space-around; align-items: center; padding: 0 6px; }
-#tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--dim-2); font-size: 11px; font-weight: 600; padding: 8px 0; transition: color .2s; }
-#tabs button svg { width: 24px; height: 24px; }
+#tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--dim-2); font-size: 10px; font-weight: 600; padding: 5px 0 3px; transition: color .2s; }
+#tabs button svg { width: 22px; height: 22px; }
 #tabs button.on { color: var(--text); }
 #tabs button.on svg { stroke: url(#g) var(--a2); color: var(--a2); }
 
@@ -250,7 +250,7 @@ h2.sec { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; colo
 .pin-cross { position: absolute; left: 50%; top: 50%; width: 40px; height: 52px; transform: translate(-50%, -100%); filter: drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
 .pin-cross svg { width: 100%; height: 100%; fill: #ff5fa2; stroke: #fff; stroke-width: 2.5; }
 .pin-cross svg circle { fill: #fff; stroke: none; }
-.pin-bar { pointer-events: auto; position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) + 76px); border-radius: 22px; display: flex; align-items: center; padding: 8px; gap: 8px; }
+.pin-bar { pointer-events: auto; position: absolute; left: 12px; right: 12px; bottom: calc(var(--sb) * .35 + 62px); border-radius: 22px; display: flex; align-items: center; padding: 8px; gap: 8px; }
 .pin-hint { flex: 1; text-align: center; color: var(--dim); font-size: 14px; }
 
 /* ---------- Заставка ---------- */
