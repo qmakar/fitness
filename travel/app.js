@@ -202,13 +202,13 @@ function initMap() {
         {
           id: 'land', type: 'fill', source: 'countries', paint: {
             'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], LAND],
-            'fill-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.35, 1],
+            'fill-opacity': ['case', ['boolean', ['feature-state', 'act'], false], 0, ['boolean', ['feature-state', 'dim'], false], 0.35, 1],
             'fill-antialias': false,
           }
         },
         { id: 'vreg-fill', type: 'fill', source: 'vregions', layout: { visibility: 'none' }, paint: { 'fill-color': ['get', 'col'], 'fill-antialias': false } },
         { id: 'vreg-line', type: 'line', source: 'vregions', layout: { visibility: 'none' }, paint: { 'line-color': 'rgba(255,255,255,0.25)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.3, 6, 0.9] } },
-        { id: 'borders', type: 'line', source: 'cborders', paint: { 'line-color': BORDER, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1] } },
+        { id: 'borders', type: 'line', source: 'cborders', paint: { 'line-opacity': ['case', ['boolean', ['feature-state', 'act'], false], 0, 1], 'line-color': BORDER, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1] } },
         {
           id: 'glow', type: 'line', source: 'cborders', layout: { 'line-join': 'round' }, paint: {
             'line-color': ['case', ['==', ['typeof', ['feature-state', 'glow']], 'string'], ['to-color', ['feature-state', 'glow']], '#000'],
@@ -219,7 +219,7 @@ function initMap() {
         { id: 'isl-line', type: 'line', source: 'cborders', filter: ['in', ['get', 'id'], ['literal', [...ISL]]], layout: { 'line-join': 'round' }, paint: {
           'line-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#4a5478'],
           'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 6, 2],
-          'line-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1],
+          'line-opacity': ['case', ['boolean', ['feature-state', 'act'], false], 0, ['boolean', ['feature-state', 'dim'], false], 0.3, 1],
         } },
         { id: 'reg-fill', type: 'fill', source: 'regions', paint: {
           'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']],
@@ -243,8 +243,8 @@ function initMap() {
           'circle-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#3a4468'],
           'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', ['==', ['typeof', ['feature-state', 'col']], 'string'], 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0.5)'],
           'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2, ['==', ['get', 'p'], 1], 0.6, ['==', ['typeof', ['feature-state', 'col']], 'string'], 1.5, 1],
-          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
-          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'act'], false], 0, ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
+          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', ['boolean', ['feature-state', 'act'], false], 0, ['boolean', ['feature-state', 'dim'], false], 0.3, 1], 7.5, 0],
         } },
         { id: 'pl-glow', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 8, 14], 'circle-color': ['get', 'c'], 'circle-opacity': 0.28, 'circle-blur': 0.8 } },
         { id: 'pl-dot', type: 'circle', source: 'places', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 2.2, 8, 5.5], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 1, 8, 2.5] } },
@@ -281,7 +281,7 @@ function applyCountries() {
     const full = col;
     if (regionsView() && mode === 'world' && col && c?.s !== 'want') { col = mix(colorOf(id), LAND, 0.16); glow = null; }
     if (mode === 'country' && id === activeCountry) { col = '#232b44'; glow = null; }
-    const st = { col, glow, dim: mode === 'country' && id !== activeCountry, sel: id === selected && mode === 'world' };
+    const st = { col, glow, dim: mode === 'country' && id !== activeCountry, act: mode === 'country' && id === activeCountry, sel: id === selected && mode === 'world' };
     map.setFeatureState({ source: 'countries', id }, st); map.setFeatureState({ source: 'cborders', id }, st);
     if (SMALL.has(id)) map.setFeatureState({ source: 'small', id }, { ...st, col: full });
   }
