@@ -1,5 +1,5 @@
 // Как в «Тренировках»: сеть в приоритете (правки приходят сразу), без сети — из кэша.
-const CACHE = 'travel-v18';
+const CACHE = 'travel-v19';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
   'data/meta.json', 'data/countries.json', 'data/cities.json'];

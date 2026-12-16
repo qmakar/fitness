@@ -132,9 +132,9 @@ function outlines(fc) {
     return { type: 'Feature', properties: { id: f.properties.id }, geometry: { type: 'MultiLineString', coordinates: lines } };
   }) };
 }
-/* Мини-страны (меньше 2,2 тыс. км²) — кружок; островные государства — точка на каждом острове,
-   чтобы при отдалении архипелаги не превращались в одну точку и не пропадали */
-const SMALL = new Set();
+/* Мини-страны (меньше 2,2 тыс. км²) и островные государства — один кружок у столицы;
+   сами острова островных стран дополнительно обводятся, чтобы не пропадали при отдалении */
+const SMALL = new Set(), ISL = new Set();
 function smallPoints() {
   const fs = [];
   for (const id in META) {
@@ -143,14 +143,8 @@ function smallPoints() {
     const parts = polysOf(f.geometry);
     const arch = (parts.length >= 5 && m.a < 30000) || (parts.length >= 2 && m.a < 3000);
     if (arch) {
-      SMALL.add(id);
-      const pts = [];
-      parts.forEach(p => {
-        const r = p[0], lon = r.reduce((s, c) => s + c[0], 0) / r.length, lat = r.reduce((s, c) => s + c[1], 0) / r.length;
-        if (pts.some(q => Math.abs(q[0] - lon) < 0.12 && Math.abs(q[1] - lat) < 0.12)) return;  // слишком близкие острова — одна точка
-        pts.push([lon, lat]);
-      });
-      pts.forEach(c => fs.push({ type: 'Feature', properties: { id, p: 1 }, geometry: { type: 'Point', coordinates: c } }));
+      SMALL.add(id); ISL.add(id);
+      fs.push({ type: 'Feature', properties: { id, p: 0 }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });  // один кружок у столицы
     } else if (m.a < 2200) {
       SMALL.add(id);
       fs.push({ type: 'Feature', properties: { id, p: 0 }, geometry: { type: 'Point', coordinates: [m.lx, m.ly] } });
@@ -197,7 +191,7 @@ function initMap() {
       sources: {
         countries: { type: 'geojson', data: WORLD, promoteId: 'id', tolerance: 0.2, buffer: 256 },
         regions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id', buffer: 256 },
-        cborders: { type: 'geojson', data: outlines(WORLD), promoteId: 'id', tolerance: 0.2 },
+        cborders: { type: 'geojson', data: outlines(WORLD), promoteId: 'id', tolerance: 0.05 },
         small: { type: 'geojson', data: smallPoints(), promoteId: 'id' },
         vregions: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, buffer: 256 },
         rborders: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' },
@@ -222,6 +216,11 @@ function initMap() {
             'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.2, 6, 3], 'line-blur': 1.5,
           }
         },
+        { id: 'isl-line', type: 'line', source: 'cborders', filter: ['in', ['get', 'id'], ['literal', [...ISL]]], layout: { 'line-join': 'round' }, paint: {
+          'line-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#4a5478'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 6, 2],
+          'line-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.3, 1],
+        } },
         { id: 'reg-fill', type: 'fill', source: 'regions', paint: {
           'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']],
             ['==', ['typeof', ['feature-state', 'base']], 'string'], ['to-color', ['feature-state', 'base']], '#232b44'],
@@ -429,7 +428,15 @@ function onMapClick(e) {
   if (mode === 'country') {
     const r = map.queryRenderedFeatures(e.point, { layers: ['reg-fill'] })[0];
     if (r) return tapRegion(r.properties.id);
-    exitCountry();  // нажали мимо регионов страны — сразу обратно к странам
+    // нажали на щель между регионами внутри страны — берём ближайший регион, а не выходим
+    const near = map.queryRenderedFeatures([[e.point.x - 18, e.point.y - 18], [e.point.x + 18, e.point.y + 18]], { layers: ['reg-fill'] });
+    const land = map.queryRenderedFeatures(e.point, { layers: ['land'] })[0];
+    if (near.length && (!land || land.properties.id === activeCountry)) {
+      const best = near.map(f => ({ f, d: Math.min(...polysOf(f.geometry).flatMap(p => p[0]).map(c => { const q = map.project(c); return (q.x - e.point.x) ** 2 + (q.y - e.point.y) ** 2; })) })).sort((a, b) => a.d - b.d)[0];
+      return tapRegion(best.f.properties.id);
+    }
+    if (land && land.properties.id === activeCountry) return;
+    exitCountry();  // нажали мимо страны — сразу обратно к странам
     return;
   }
   const sm = map.getZoom() < 7.5 && map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ['small-dot'] })[0];
