@@ -205,7 +205,8 @@ function initMap() {
           }
         },
         { id: 'reg-fill', type: 'fill', source: 'regions', paint: {
-          'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']], '#232b44'],
+          'fill-color': ['case', ['==', ['typeof', ['feature-state', 'col']], 'string'], ['to-color', ['feature-state', 'col']],
+            ['==', ['typeof', ['feature-state', 'base']], 'string'], ['to-color', ['feature-state', 'base']], '#232b44'],
           'fill-opacity': 1, 'fill-antialias': false,
         } },
         { id: 'reg-line', type: 'line', source: 'rborders', paint: { 'line-color': 'rgba(255,255,255,0.22)', 'line-width': 0.8 } },
@@ -264,10 +265,34 @@ function applyCountries() {
   }
   renderHud();
 }
+/* Цвета округов внутри страны (федеральные округа России, регионы Турции, штаты США по частям и т. д.) */
+const GROUP_PAL = ['#5b8cff', '#ff6f91', '#2ee59d', '#ffb04d', '#a17bff', '#4cc9f0', '#ff5a5f', '#e6c35c', '#36c9b4', '#f15bb5'];
+let GROUPS = [];
+function mix(a, b, t) { const h = (x, i) => parseInt(x.slice(1 + i * 2, 3 + i * 2), 16); return '#' + [0, 1, 2].map(i => Math.round(h(a, i) * t + h(b, i) * (1 - t)).toString(16).padStart(2, '0')).join(''); }
+function buildGroups() {
+  const by = {};
+  regionGeo.features.forEach(f => {
+    const g = f.properties.g; if (!g) return;
+    const r = polysOf(f.geometry)[0]?.[0] || [[0, 0]];
+    const lon = r.reduce((s, c) => s + c[0], 0) / r.length, lat = r.reduce((s, c) => s + c[1], 0) / r.length;
+    (by[g] ||= { n: g, ids: [], lon: 0, lat: 0 }); by[g].ids.push(f.properties.id); by[g].lon += lon; by[g].lat += lat;
+  });
+  GROUPS = Object.values(by).map(g => ({ ...g, lon: g.lon / g.ids.length, lat: g.lat / g.ids.length }))
+    .sort((a, b) => (a.lon + a.lat * 0.3) - (b.lon + b.lat * 0.3));
+  GROUPS.forEach((g, i) => g.c = GROUP_PAL[i % GROUP_PAL.length]);
+}
+const groupOf = f => GROUPS.find(g => g.n === f.properties.g);
+const shortGroup = n => n.replace(' федеральный округ', '');
+function regionColor(f) {
+  const g = groupOf(f); if (g) return g.c;
+  return shade(colorOf(activeCountry), SHADE[((f.properties.mc || 1) - 1) % SHADE.length] * 0.8);
+}
 function applyRegions() {
   if (!regionGeo) return;
-  const col = colorOf(activeCountry);
-  regionGeo.features.forEach(f => map.setFeatureState({ source: 'regions', id: f.properties.id }, { col: S.regions[f.properties.id] ? col : null }));
+  regionGeo.features.forEach(f => {
+    const g = groupOf(f);
+    map.setFeatureState({ source: 'regions', id: f.properties.id }, { col: S.regions[f.properties.id] ? regionColor(f) : null, base: g ? mix(g.c, '#232b44', 0.2) : null });
+  });
   updateCountryBar();
 }
 function renderPlaces() {
@@ -492,6 +517,7 @@ async function enterCountry(id) {
   regionGeo.features.forEach(f => { f.id = undefined; const r = S.regions[f.properties.id]; if (r && r.n !== f.properties.n) r.n = f.properties.n; });
   save();
   mode = 'country'; activeCountry = id; selected = null;
+  buildGroups();
   map.getSource('regions').setData(regionGeo); map.getSource('rborders').setData(outlines(regionGeo));
   map.once('idle', applyRegions);
   setTimeout(applyRegions, 300);
@@ -509,6 +535,15 @@ function updateCountryBar() {
   const tot = regionGeo ? regionGeo.features.reduce((s, f) => s + (f.properties.a || 0), 0) : 0;
   $('#cbSub').textContent = `${n} из ${t} ${plural(t, 'региона', 'регионов', 'регионов')}` + (tot && n ? ` · ${Math.round(area / tot * 100)}% площади` : '');
   $('#cbBar').style.width = `${n / t * 100}%`;
+  const gb = $('#groupBar');
+  gb.classList.toggle('hidden', !GROUPS.length);
+  gb.innerHTML = GROUPS.map((g, i) => { const v = g.ids.filter(id => S.regions[id]).length;
+    return `<button class="gchip${v ? ' on' : ''}" data-g="${i}" style="--c:${g.c}"><i></i>${esc(shortGroup(g.n))}<b>${v}/${g.ids.length}</b></button>`; }).join('');
+  gb.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+    const g = GROUPS[+b.dataset.g]; let w = 180, s = 90, e = -180, nn = -90;
+    regionGeo.features.filter(f => f.properties.g === g.n).forEach(f => { const bb = bboxOf(f.geometry, 0.05); w = Math.min(w, bb[0][0]); s = Math.min(s, bb[0][1]); e = Math.max(e, bb[1][0]); nn = Math.max(nn, bb[1][1]); });
+    map.fitBounds([[w, s], [e, nn]], { padding: { top: 150, bottom: 110, left: 30, right: 30 }, maxZoom: 7, duration: 1000 });
+  });
 }
 function exitCountry() {
   if (mode !== 'country') return;
@@ -516,7 +551,7 @@ function exitCountry() {
   map.getSource('regions').setData({ type: 'FeatureCollection', features: [] }); map.getSource('rborders').setData({ type: 'FeatureCollection', features: [] });
   const id = activeCountry;
   mode = 'world'; activeCountry = null; regionGeo = null;
-  $('#hud').classList.remove('hidden'); $('#countryBar').classList.add('hidden');
+  $('#hud').classList.remove('hidden'); $('#countryBar').classList.add('hidden'); $('#groupBar').classList.add('hidden'); GROUPS = [];
   closeSheet(); applyCountries();
   return id;
 }
@@ -537,10 +572,10 @@ function regionSheet(rid, f) {
   const name = f?.properties.n || r?.n;
   const visits = (r?.v || []).slice().sort((a, b) => (b.f || '').localeCompare(a.f || ''));
   openSheet(`
-    <div class="sh-head"><div class="sh-flag" style="font-size:34px">${flag(activeCountry)}</div><div class="sh-tit"><div class="sh-t">${esc(name)}</div><div class="sh-s">${esc(f?.properties.ty || 'Регион')} · ${esc(cname(activeCountry))}</div></div>${X_BTN}</div>
+    <div class="sh-head"><div class="sh-flag" style="font-size:34px">${flag(activeCountry)}</div><div class="sh-tit"><div class="sh-t">${esc(name)}</div><div class="sh-s">${f && groupOf(f) ? `<i class="gdot" style="background:${groupOf(f).c}"></i>${esc(f.properties.g)}` : `${esc(f?.properties.ty || 'Регион')} · ${esc(cname(activeCountry))}`}</div></div>${X_BTN}</div>
     <div class="status" style="grid-template-columns:1fr 1fr">
       <button data-v="0" class="${!r ? 'on' : ''}"><span class="e">○</span>Не был</button>
-      <button data-v="1" class="${r ? 'on' : ''}" style="--c:${colorOf(activeCountry)}"><span class="e">✓</span>Был здесь</button>
+      <button data-v="1" class="${r ? 'on' : ''}" style="--c:${f ? regionColor(f) : colorOf(activeCountry)}"><span class="e">✓</span>Был здесь</button>
     </div>
     ${r ? `<div class="sh-sec"><div class="sh-sec-h"><b>Когда</b><button class="link" data-add>+ Дата</button></div>
       ${visits.length ? visits.map(v => `<div class="visit"><div class="vi">🗓</div><div class="vm"><div class="vt">${esc(fmtRange(v.f, v.t))}</div></div><button class="vx" data-del="${v.id}">${IC.trash}</button></div>`).join('')
