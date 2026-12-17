@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>Дела и прогресс</title>
-<meta name="claude:search" content="Личный трекер блоков работы и список дел. Каждый блок (Threads, Reels, B17, эссе, видео, клиенты) — строка, которая раскрывается: внутри разделы со счётчиками на день, свои материалы со статусами (идея, черновик, готово, опубликовано), заметки, ссылки и файлы. Отдельно большой to-do list в виде раскрывающегося дерева (учёба → психоанализ → эссе) и экран прогресса с графиками по блокам и тепловой картой. Можно установить как приложение на компьютер. Светлая и тёмная тема, настраиваемый акцентный цвет, спокойная приглушённая палитра.">
+<meta name="claude:search" content="Личный трекер блоков работы и список дел. Каждый блок (Threads, Reels, B17, эссе, видео, клиенты) — строка, которая раскрывается: внутри разделы со счётчиками на день, свои материалы со статусами (идея, черновик, готово, опубликовано), заметки, ссылки и файлы. Отдельно большой to-do list в виде раскрывающегося дерева (учёба → психоанализ → эссе), пункты перетаскиваются между ветками и экран прогресса с графиками по блокам и тепловой картой. Можно установить как приложение на компьютер. Светлая и тёмная тема, настраиваемый акцентный цвет, спокойная приглушённая палитра.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -155,6 +155,15 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 .tasks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .kids{margin:6px 0 0 14px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--acc) 30%,var(--line))}
 .node{display:block}
+.grip{width:26px;min-height:44px;display:grid;place-items:center;color:var(--mute);font-size:18px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;flex:none;margin-left:-6px}
+.th{position:relative}
+.task.dragging{opacity:.35}
+.task.drop-in{outline:3px solid var(--acc);outline-offset:-3px;background:var(--accs)}
+.task.drop-before::before,.task.drop-after::after{content:"";position:absolute;left:8px;right:8px;height:4px;border-radius:4px;background:var(--acc);z-index:2}
+.task{position:relative}
+.task.drop-before::before{top:-6px}.task.drop-after::after{bottom:-6px}
+.ghost{position:fixed;left:12px;right:12px;z-index:30;pointer-events:none;background:var(--panel);border:2px solid var(--acc);border-radius:10px;padding:10px 14px;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.25);opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.drag{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .exp{width:30px;min-height:44px;border:0;background:none;font-size:18px;color:var(--acct);padding:0;flex:none;margin-top:0}
 span.exp{display:block}
 .task.par>.th .tt{font-weight:800}
@@ -745,7 +754,8 @@ S.exp=new Set((()=>{try{return JSON.parse(localStorage.getItem('dt-exp')||'[]')}
 const saveExp=()=>{try{localStorage.setItem('dt-exp',JSON.stringify([...S.exp]))}catch(e){}};
 S.addTo=null;
 const parentOf=x=>x&&x.parent&&S.tasks.has(x.parent)&&x.parent!==x.id?x.parent:'';
-function kidMap(){const m=new Map();for(const x of S.tasks.values()){const p=parentOf(x);if(!m.has(p))m.set(p,[]);m.get(p).push(x)}for(const a of m.values())a.sort(cmp);return m}
+function kidMap(){const m=new Map();for(const x of S.tasks.values()){const p=parentOf(x);if(!m.has(p))m.set(p,[]);m.get(p).push(x)}for(const a of m.values())a.sort(byOrd);return m}
+const ord=x=>x.order??x.created??0,byOrd=(a,b)=>ord(a)-ord(b);
 function descIds(id,m=kidMap(),out=[]){for(const k of m.get(id)||[]){if(out.includes(k.id))continue;out.push(k.id);descIds(k.id,m,out)}return out}
 function tally(id,m){let n=0,d=0;for(const k of m.get(id)||[]){const kk=m.get(k.id);if(kk&&kk.length){const r=tally(k.id,m);n+=r.n;d+=r.d}else{n++;if(k.done)d++}}return{n,d}}
 function pathOf(x){const a=[];let p=parentOf(x),g=0;while(p&&g++<20){const y=S.tasks.get(p);a.unshift(y.title);p=parentOf(y)}return a.join(' › ')}
@@ -778,6 +788,7 @@ function taskHTML(x,o={}){
  const op=o.full!==false&&S.openT.has(x.id),ex=S.exp.has(x.id),tl=allKids?tally(x.id,m):null,path=o.flat?pathOf(x):'';
  return `<li class="node"><div class="task${x.done?' done':''}${allKids?' par':''}" data-id="${esc(x.id)}" style="--pc:${PRIO[x.prio??1].c}">
   <div class="th">
+   ${o.flat?'':'<span class="grip" data-grip title="Перетащить" aria-hidden="true">⠿</span>'}
    ${!o.flat&&allKids?`<button class="exp" data-exp aria-expanded="${ex}" aria-label="${ex?'Свернуть':'Раскрыть'}">${ex?'▾':'▸'}</button>`:o.flat?'':'<span class="exp" aria-hidden="true"></span>'}
    <button class="chk" aria-label="${x.done?'Вернуть в работу':'Отметить выполненным'}">${x.done?'✓':''}</button>
    <button class="tb" aria-expanded="${op}">${path?`<div class="path">${esc(path)}</div>`:''}<div class="tt">${esc(x.title)}</div>
@@ -800,7 +811,7 @@ function taskHTML(x,o={}){
     <div class="addi" style="margin-top:6px"><input type="text" data-newsub placeholder="Добавить шаг и Enter" aria-label="Новый шаг"><button class="btn" data-addsub>+</button></div>
    </div>
    ${filesBlock(x.files)}
-   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><span class="row">${allKids?'<button class="btn" data-reset>Снять все отметки внутри</button>':''}<button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></span></div>
+   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><span class="row"><button class="btn" data-mv="-1">Выше</button><button class="btn" data-mv="1">Ниже</button>${allKids?'<button class="btn" data-reset>Снять все отметки внутри</button>':''}<button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></span></div>
   </div>`:''}
   ${S.addTo===x.id?`<div class="kform">
    <div class="addi"><input type="text" data-kidtitle placeholder="Что внутри «${esc(x.title.slice(0,40))}»…" aria-label="Новое вложенное дело"><button class="btn p" data-kidadd>Добавить</button></div>
@@ -840,6 +851,43 @@ function renderUpd(){
 $('#upd').addEventListener('click',e=>{const a=e.target.closest('[data-apply]'),k=e.target.closest('[data-skip]');const id=(a||k)?.dataset.apply||(a||k)?.dataset.skip;if(!id)return;
  if(a){UPDATES.find(u=>u.id===id).run();toast('Готово: всё добавлено')}
  S.prof={...S.prof,applied:[...(S.prof.applied||[]),id]};saveProf();render()});
+/* drag to reorder or move into another branch */
+function moveTask(id,targetId,where){
+ const x=S.tasks.get(id),t=S.tasks.get(targetId);if(!x||!t||id===targetId)return;
+ if(descIds(id).includes(targetId))return;
+ let parent,order;
+ if(where==='in'){parent=t.id;const kids=(kidMap().get(t.id)||[]).filter(k=>k.id!==id);order=kids.length?ord(kids[kids.length-1])+1:Date.now();S.exp.add(t.id);saveExp()}
+ else{parent=parentOf(t);const sib=(kidMap().get(parent)||[]).filter(k=>k.id!==id),i=sib.findIndex(k=>k.id===t.id);
+  if(where==='before'){const pr=sib[i-1];order=pr?(ord(pr)+ord(t))/2:ord(t)-1}else{const nx=sib[i+1];order=nx?(ord(t)+ord(nx))/2:ord(t)+1}}
+ const np=S.tasks.get(parent);
+ saveTask({...x,parent,order});render();
+ toast(where==='in'?'Перенесено внутрь «'+t.title+'»':np&&parentOf(x)!==parent?'Перенесено в «'+np.title+'»':'Порядок изменён');
+}
+{
+ let D=null,raf=0;
+ const clear=()=>document.querySelectorAll('.drop-in,.drop-before,.drop-after').forEach(e=>e.classList.remove('drop-in','drop-before','drop-after'));
+ const scrollLoop=()=>{if(!D)return;const y=D.y,h=innerHeight;if(y<80)scrollBy(0,-Math.ceil((80-y)/6));else if(y>h-80)scrollBy(0,Math.ceil((y-(h-80))/6));aim();raf=requestAnimationFrame(scrollLoop)};
+ function aim(){
+  clear();D.target=null;D.ghost.style.top=(D.y-22)+'px';
+  const el=document.elementFromPoint(D.x,D.y);const t=el&&el.closest('#tlist .task');
+  if(!t||D.node.contains(t))return;
+  const r=t.getBoundingClientRect(),rel=(D.y-r.top)/r.height,where=rel<.3?'before':rel>.7?'after':'in';
+  t.classList.add('drop-'+where);D.target=t.dataset.id;D.where=where;
+ }
+ $('#tlist').addEventListener('pointerdown',e=>{
+  const g=e.target.closest('[data-grip]');if(!g||e.button>0)return;
+  const task=g.closest('.task'),x=S.tasks.get(task.dataset.id);if(!x)return;
+  e.preventDefault();try{g.setPointerCapture(e.pointerId)}catch(_){}
+  const ghost=document.createElement('div');ghost.className='ghost';ghost.textContent=x.title;document.body.appendChild(ghost);
+  D={id:x.id,node:task.closest('.node'),task,ghost,x:e.clientX,y:e.clientY,pid:e.pointerId};
+  task.classList.add('dragging');document.body.classList.add('drag');aim();raf=requestAnimationFrame(scrollLoop);
+ });
+ addEventListener('pointermove',e=>{if(!D||e.pointerId!==D.pid)return;e.preventDefault();D.x=e.clientX;D.y=e.clientY},{passive:false});
+ const end=e=>{if(!D||(e&&e.pointerId!==D.pid))return;cancelAnimationFrame(raf);const d=D;D=null;clear();d.ghost.remove();d.task.classList.remove('dragging');document.body.classList.remove('drag');
+  if(e&&e.type==='pointerup'&&d.target)moveTask(d.id,d.target,d.where)};
+ addEventListener('pointerup',end);addEventListener('pointercancel',end);
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&D){D.target=null;end(null)}});
+}
 const TEMPLATE=[
  ['Учёба',null,[
   ['Психоанализ',null,[['14 эссе',null,Array.from({length:14},(_,i)=>['Эссе '+(i+1)])],['Диплом']]],
@@ -883,6 +931,7 @@ function onTaskClick(e){
  const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);if(!x)return;
  const upd=p=>saveTask({...x,...p}),has=s=>e.target.closest(s);
  if(has('.chk')){const d=!x.done;upd({done:d,doneAt:d?today():''});if(d){const won=justFinished(x.id);if(won){toast('Хобана! Закрыто целиком: «'+won+'»');confetti()}else toast('Готово! +'+[15,25,40][x.prio??1]+' XP')}render();return}
+ const mv=has('[data-mv]');if(mv){const sib=(kidMap().get(parentOf(x))||[]),i=sib.findIndex(k=>k.id===x.id),j=i+ +mv.dataset.mv;if(j>=0&&j<sib.length){const y=sib[j],a=ord(x),b=ord(y);saveTask({...x,order:b});saveTask({...y,order:a===b?a+(j>i?-1:1):a});render()}return}
  if(has('[data-reset]')){const ids=descIds(x.id).filter(i=>S.tasks.get(i).done),prev=ids.map(i=>S.tasks.get(i));ids.forEach(i=>saveTask({...S.tasks.get(i),done:false,doneAt:''}));render();toast('Снято отметок: '+ids.length,()=>{prev.forEach(saveTask);render()});return}
  if(has('[data-exp]')){S.exp.has(x.id)?S.exp.delete(x.id):S.exp.add(x.id);saveExp();render();return}
  if(has('[data-addkid]')){S.addTo=S.addTo===x.id?null:x.id;render();document.querySelector(`.task[data-id="${CSS.escape(x.id)}"] [data-kidtitle]`)?.focus();return}
