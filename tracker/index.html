@@ -160,8 +160,13 @@ span.exp{display:block}
 .task.par>.th .tt{font-weight:800}
 .addk{margin-top:2px;width:40px;height:40px;color:var(--acct);border-color:transparent;background:transparent;font-size:24px}
 .addk:hover{border-color:var(--line)}
-.kbar{height:4px;margin:0 12px 8px 50px;background:var(--line);border-radius:9px;overflow:hidden}
-.kbar i{display:block;height:100%;background:var(--ok);border-radius:9px}
+.kbar{height:10px;margin:0 12px 10px 50px;background:var(--line);border-radius:9px;overflow:hidden}
+.kbar i{display:block;height:100%;background:linear-gradient(90deg,#5aad4e,#8fd16f);border-radius:9px;transition:width .4s}
+.kbar.full i{background:linear-gradient(90deg,#f4b63a,#ffd54a)}
+.upd{border:2px solid var(--acc);background:var(--accs);margin-bottom:12px}
+.upd ul{margin:6px 0 10px;padding-left:20px}
+.cf{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;z-index:20;pointer-events:none;animation:fall 1.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.6}}
 .tag.kc{background:color-mix(in srgb,var(--ok) 18%,var(--panel));color:color-mix(in srgb,var(--ok) 60%,var(--ink))}
 .path{font-size:12.5px;color:var(--mute)}
 .kform{border-top:1px solid var(--line);padding:10px 12px;display:grid;gap:8px;background:var(--soft)}
@@ -311,6 +316,7 @@ nav a{color:rgba(255,255,255,.8)}nav a[aria-current=page]{color:#fff;border-colo
   <div class="chips" id="filters" style="margin:14px 0 10px"></div>
   <button class="btn" id="tpl" style="margin-bottom:10px">Создать структуру: Учёба, Блоги, Клиенты</button>
   <input type="text" id="q" placeholder="Поиск по делам" aria-label="Поиск" style="margin-bottom:12px">
+  <div id="upd"></div>
   <div id="tlist"></div>
  </section>
 
@@ -450,7 +456,8 @@ const delTask=id=>{S.tasks.delete(id);put(base+'/tasks/'+id,null);lsSave()};
 const saveItem=t=>{S.items.set(t.id,t);put(base+'/items/'+t.id,t)};
 const delItem=id=>{S.items.delete(id);put(base+'/items/'+id,null);lsSave()};
 const saveDay=(k,v)=>{S.days.set(k,v);put(base+'/days/'+k,v)};
-const saveProf=()=>{put(base,{blocks:blocks(),theme:theme()});lsSave()};
+const saveProf=()=>{put(base,{blocks:blocks(),theme:theme(),applied:S.prof.applied||[]});lsSave()};
+let dataReady=!window.claude;
 
 /* ---------- theme ---------- */
 function applyTheme(){
@@ -746,9 +753,10 @@ function openPath(id){let p=parentOf(S.tasks.get(id)),g=0;while(p&&g++<20){S.exp
 function renderFilters(){
  const t=today(),all=[...S.tasks.values()];
  const n={active:all.filter(x=>!x.done).length,today:all.filter(x=>!x.done&&x.due&&x.due<=t).length,week:all.filter(x=>!x.done&&x.due&&x.due<=addD(t,7)).length,nodate:all.filter(x=>!x.done&&!x.due).length,done:all.filter(x=>x.done).length,all:all.length};
- $('#filters').innerHTML=FIL.map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${S.filter===k}">${l} · ${n[k]}</button>`).join('');
+ $('#filters').innerHTML=FIL.map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${S.filter===k}">${l} · ${n[k]}</button>`).join('')+(S.filter==='active'?`<button class="chip" data-showdone aria-pressed="${S.showDone}">${S.showDone?'Сделанные видны':'Показать сделанные'}</button>`:'');
 }
-$('#filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){S.filter=b.dataset.f;renderTasks()}});
+S.showDone=(()=>{try{return localStorage.getItem('dt-sd')==='1'}catch(e){return false}})();
+$('#filters').addEventListener('click',e=>{if(e.target.closest('[data-showdone]')){S.showDone=!S.showDone;try{localStorage.setItem('dt-sd',S.showDone?'1':'0')}catch(e){}renderTasks();return}const b=e.target.closest('[data-f]');if(b){S.filter=b.dataset.f;renderTasks()}});
 $('#q').addEventListener('input',e=>{S.q=e.target.value.trim().toLowerCase();renderTasks()});
 function dueTag(x){
  if(!x.due)return'';const g=diffD(x.due,today());
@@ -763,7 +771,7 @@ function parentOptions(sel,skip){
  const walk=(id,d)=>{for(const k of m.get(id)||[]){if(bad.has(k.id)||k.done)continue;out.push(`<option value="${esc(k.id)}"${sel===k.id?' selected':''}>${'— '.repeat(d)}${esc(k.title.slice(0,60))}</option>`);walk(k.id,d+1)}};
  walk('',0);return out.join('');
 }
-function visible(x,m){if(S.filter!=='active')return true;if(!x.done)return true;return(m.get(x.id)||[]).some(k=>visible(k,m))}
+function visible(x,m){if(S.filter!=='active'||S.showDone)return true;if(!x.done)return true;return(m.get(x.id)||[]).some(k=>visible(k,m))}
 function taskHTML(x,o={}){
  const m=o.m||kidMap(),kids=o.flat?[]:(m.get(x.id)||[]).filter(k=>visible(k,m)),allKids=(m.get(x.id)||[]).length;
  const ch=x.ch&&secLabel(x.ch),sd=(x.subs||[]).filter(s=>s.d).length,sn=(x.subs||[]).length,fn=(x.files||[]).length;
@@ -773,11 +781,11 @@ function taskHTML(x,o={}){
    ${!o.flat&&allKids?`<button class="exp" data-exp aria-expanded="${ex}" aria-label="${ex?'Свернуть':'Раскрыть'}">${ex?'▾':'▸'}</button>`:o.flat?'':'<span class="exp" aria-hidden="true"></span>'}
    <button class="chk" aria-label="${x.done?'Вернуть в работу':'Отметить выполненным'}">${x.done?'✓':''}</button>
    <button class="tb" aria-expanded="${op}">${path?`<div class="path">${esc(path)}</div>`:''}<div class="tt">${esc(x.title)}</div>
-    <div class="meta">${tl?`<span class="tag kc">${tl.d} из ${tl.n}</span>`:''}${dueTag(x)}${x.prio==2?'<span class="tag" style="color:var(--bad)">важно</span>':''}${ch?`<span class="tag ch" style="--c:${ch.color}">${esc(ch.name)}</span>`:''}${sn?`<span class="tag">${sd}/${sn} шагов</span>`:''}${fn?`<span class="tag">📎 ${fn}</span>`:''}${x.notes?'<span class="tag">заметка</span>':''}</div>
+    <div class="meta">${tl&&tl.n?`<span class="tag kc">${tl.d} из ${tl.n} · ${Math.round(tl.d/tl.n*100)}%</span>`:''}${dueTag(x)}${x.prio==2?'<span class="tag" style="color:var(--bad)">важно</span>':''}${ch?`<span class="tag ch" style="--c:${ch.color}">${esc(ch.name)}</span>`:''}${sn?`<span class="tag">${sd}/${sn} шагов</span>`:''}${fn?`<span class="tag">📎 ${fn}</span>`:''}${x.notes?'<span class="tag">заметка</span>':''}</div>
    </button>
    ${o.flat?'':`<button class="ib addk" data-addkid aria-label="Добавить внутрь «${esc(x.title)}»" title="Добавить внутрь">+</button>`}
   </div>
-  ${tl&&tl.n?`<div class="kbar"><i style="width:${tl.d/tl.n*100}%"></i></div>`:''}
+  ${tl&&tl.n?`<div class="kbar${tl.d===tl.n?' full':''}"><i style="width:${tl.d/tl.n*100}%"></i></div>`:''}
   ${op?`<div class="det">
    <div><label for="e-t-${esc(x.id)}">Название</label><input type="text" id="e-t-${esc(x.id)}" data-f="title" value="${esc(x.title)}"></div>
    <div class="grid3">
@@ -792,7 +800,7 @@ function taskHTML(x,o={}){
     <div class="addi" style="margin-top:6px"><input type="text" data-newsub placeholder="Добавить шаг и Enter" aria-label="Новый шаг"><button class="btn" data-addsub>+</button></div>
    </div>
    ${filesBlock(x.files)}
-   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></div>
+   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><span class="row">${allKids?'<button class="btn" data-reset>Снять все отметки внутри</button>':''}<button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></span></div>
   </div>`:''}
   ${S.addTo===x.id?`<div class="kform">
    <div class="addi"><input type="text" data-kidtitle placeholder="Что внутри «${esc(x.title.slice(0,40))}»…" aria-label="Новое вложенное дело"><button class="btn p" data-kidadd>Добавить</button></div>
@@ -804,6 +812,34 @@ function taskHTML(x,o={}){
  ${kids.length&&ex?`<ul class="tasks kids">${kids.map(k=>taskHTML(k,{m})).join('')}</ul>`:''}
  </li>`;
 }
+function justFinished(id){const m=kidMap();let p=parentOf(S.tasks.get(id)),won=null,g=0;while(p&&g++<20){const t=tally(p,m);if(t.n&&t.d===t.n)won=S.tasks.get(p).title;else break;p=parentOf(S.tasks.get(p))}return won}
+function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const cs=['#1e8fbf','#f2705e','#5aad4e','#f4b63a','#9a7fd1','#26a69a'];for(let i=0;i<40;i++){const e=document.createElement('i');e.className='cf';e.style.left=Math.random()*100+'vw';e.style.background=cs[i%cs.length];e.style.animationDelay=Math.random()*.4+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),2200)}}
+/* one-off updates to the list, applied by the person with one button */
+const norm=s=>String(s||'').trim().toLowerCase().replace(/ё/g,'е');
+let tick=0;const stamp=()=>{const t=Date.now();tick=t>tick?t:tick+1;return tick};
+function ensure(path,parent=''){let id=parent,now;for(const step of path){const [title,ch]=Array.isArray(step)?step:[step];const m=kidMap();let f=(m.get(id)||[]).find(k=>norm(k.title)===norm(title));if(!f){now=stamp();const nid=uid()+String(now%1000);const par=id?S.tasks.get(id):null;f={id:nid,title,parent:id,prio:1,due:'',ch:ch||(par&&par.ch)||'',notes:'',subs:[],files:[],done:false,created:now,order:now};saveTask(f)}id=f.id}return id}
+const nums=(n,name)=>Array.from({length:n},(_,i)=>name+' '+(i+1));
+const UPDATES=[{id:'u1',title:'Ваш список от 17 декабря',items:['Учёба › Магистратура: «Диплом» → «ВКР», внутри «Посмотреть, что надо сделать» и «Поменять сайт»','Учёба › Психоанализ › Диплом: «Объект и предмет — написать»','Анализ акций и возврат налога','Саша: лекции по блокам — 6, 4, 4, 4 и 3','Блоги: «Разобраться с таргетированной рекламой» и «Хранители — блог» (4 поста в неделю и вебинар)','Книги, Путешествия, Купить подарки'],run(){
+ const mag=ensure(['Учёба','Магистратура']);const dip=(kidMap().get(mag)||[]).find(k=>norm(k.title)==='диплом');if(dip)saveTask({...dip,title:'ВКР'});
+ const vkr=ensure(['ВКР'],mag);ensure(['Посмотреть, что надо сделать'],vkr);ensure(['Поменять сайт'],vkr);
+ ensure(['Учёба','Психоанализ','Диплом','Объект и предмет — написать']);
+ ensure(['Анализ акций и возврат налога']);
+ const sasha=[...S.tasks.values()].find(x=>norm(x.title)==='саша')?.id||ensure([['Клиенты','clients'],['Саша','clients']]);
+ [6,4,4,4,3].forEach((n,i)=>{const b=ensure(['Блок '+(i+1)],sasha);nums(n,'Лекция').forEach(t=>ensure([t],b))});
+ ensure(['Блоги','Разобраться с таргетированной рекламой']);
+ const hr=ensure(['Блоги','Хранители — блог']);nums(4,'Пост').map(t=>t+' — придумать').forEach(t=>ensure([t],hr));ensure(['Вебинар'],hr);
+ ['Большая пятёрка','Кадавры','Элиезер Юдковский — книга ПИ'].forEach(t=>ensure(['Книги',t]));
+ ['Бронь Гоа','Бронь Иордания','Узнать адрес в Грузии'].forEach(t=>ensure(['Путешествия',t]));
+ ['Мама','Дима','Тайный Санта','Егор','Лиза'].forEach(t=>ensure(['Купить подарки',t]));
+ ['Учёба','Магистратура','ВКР','Психоанализ','Диплом','Саша','Хранители — блог','Блоги','Книги','Путешествия','Купить подарки','Клиенты'].forEach(t=>{for(const x of S.tasks.values())if(norm(x.title)===norm(t))S.exp.add(x.id)});saveExp();
+}}];
+function renderUpd(){
+ const done=S.prof.applied||[],u=UPDATES.find(u=>!done.includes(u.id));
+ $('#upd').innerHTML=u&&dataReady?`<div class="panel upd"><b>${esc(u.title)}: можно добавить одной кнопкой</b><ul class="small">${u.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul><div class="row"><button class="btn p" data-apply="${u.id}">Добавить в мои дела</button><button class="btn g" data-skip="${u.id}">Не нужно</button></div></div>`:'';
+}
+$('#upd').addEventListener('click',e=>{const a=e.target.closest('[data-apply]'),k=e.target.closest('[data-skip]');const id=(a||k)?.dataset.apply||(a||k)?.dataset.skip;if(!id)return;
+ if(a){UPDATES.find(u=>u.id===id).run();toast('Готово: всё добавлено')}
+ S.prof={...S.prof,applied:[...(S.prof.applied||[]),id]};saveProf();render()});
 const TEMPLATE=[
  ['Учёба',null,[
   ['Психоанализ',null,[['14 эссе',null,Array.from({length:14},(_,i)=>['Эссе '+(i+1)])],['Диплом']]],
@@ -813,7 +849,7 @@ const TEMPLATE=[
 ];
 function addTree(nodes,parent=''){let now=Date.now()+S.tasks.size;nodes.forEach(([title,ch,kids])=>{const id=uid()+(now%1000);saveTask({id,title,parent,prio:1,due:'',ch:ch||'',notes:'',subs:[],files:[],done:false,created:now,order:now});now++;if(kids){addTree(kids,id)}})}
 function renderTasks(){
- renderFilters();
+ renderFilters();renderUpd();
  $('#a-ch').innerHTML=chOptions($('#a-ch').value);
  $('#a-parent').innerHTML=parentOptions($('#a-parent').value);
  const hasTpl=[...S.tasks.values()].some(x=>x.title==='Учёба'&&!parentOf(x));
@@ -846,7 +882,8 @@ function addKids(x,titles){
 function onTaskClick(e){
  const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);if(!x)return;
  const upd=p=>saveTask({...x,...p}),has=s=>e.target.closest(s);
- if(has('.chk')){const d=!x.done;upd({done:d,doneAt:d?today():''});if(d)toast('Готово! +'+[15,25,40][x.prio??1]+' XP');render();return}
+ if(has('.chk')){const d=!x.done;upd({done:d,doneAt:d?today():''});if(d){const won=justFinished(x.id);if(won){toast('Хобана! Закрыто целиком: «'+won+'»');confetti()}else toast('Готово! +'+[15,25,40][x.prio??1]+' XP')}render();return}
+ if(has('[data-reset]')){const ids=descIds(x.id).filter(i=>S.tasks.get(i).done),prev=ids.map(i=>S.tasks.get(i));ids.forEach(i=>saveTask({...S.tasks.get(i),done:false,doneAt:''}));render();toast('Снято отметок: '+ids.length,()=>{prev.forEach(saveTask);render()});return}
  if(has('[data-exp]')){S.exp.has(x.id)?S.exp.delete(x.id):S.exp.add(x.id);saveExp();render();return}
  if(has('[data-addkid]')){S.addTo=S.addTo===x.id?null:x.id;render();document.querySelector(`.task[data-id="${CSS.escape(x.id)}"] [data-kidtitle]`)?.focus();return}
  if(has('.tb')){if(!li.closest('#tlist')||S.q||!['active','all'].includes(S.filter)){S.openT.add(x.id);openPath(x.id);S.q='';$('#q').value='';S.filter='active';if(location.hash!=='#tasks')location.hash='tasks';else render();return}S.openT.has(x.id)?S.openT.delete(x.id):S.openT.add(x.id);render();return}
@@ -976,14 +1013,14 @@ applyTheme();route();
 /* ---------- connect db ---------- */
 (async()=>{
  try{
-  const cl=window.claude;if(!cl||!cl.use)return;
+  const cl=window.claude;if(!cl||!cl.use){dataReady=true;return}
   const [d,u]=await Promise.all([cl.use('db'),cl.use('user')]);
-  const id=u&&await u.id();if(!d||!id)return;
+  const id=u&&await u.id();if(!d||!id){dataReady=true;remoteRender();return}
   db=d;base='data/users/'+id+'/p';mode='db';
   cl.use('assets').then(a=>{if(a){assets=a;remoteRender()}}).catch(()=>{});
   const got={p:0,t:0,i:0,d:0};
   const timer=setTimeout(()=>{if(Object.values(got).some(v=>!v))toast('Данные пока не загрузились, показываю последнюю копию')},10000);
-  const ok=k=>{got[k]=1;if(Object.values(got).every(Boolean)){clearTimeout(timer);migrate()}};
+  const ok=k=>{got[k]=1;if(Object.values(got).every(Boolean)){clearTimeout(timer);dataReady=true;migrate();remoteRender()}};
   const pRef=db.doc(base);
   pRef.onSnapshot(s=>{S.prof=upgradeProf(s.exists?s.data():{});applyTheme();if(!s.metadata.fromCache)ok('p');remoteRender()},()=>ok('p'));
   pRef.collection('tasks').onSnapshot(s=>{S.tasks=new Map(s.docs.map(x=>[x.id,{...x.data(),id:x.id}]));if(!s.metadata.fromCache)ok('t');remoteRender()},()=>ok('t'));
