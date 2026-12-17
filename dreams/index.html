@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Сны">
+<meta name="theme-color" content="#0c0b1d">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<title>Сны</title>
+<style>
+:root{
+  --bg:#0c0b1d;--panel:#17152e;--panel2:#221f41;--line:#2f2b55;--text:#eceaff;--dim:#8f8bb8;
+  --acc:#a08cff;--acc2:#6f5cff;--moon:#ffd76a;--red:#ff6b81;--green:#58d6a0;
+  --st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  overscroll-behavior:none;font-size:16px}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;
+  background-image:
+   radial-gradient(1px 1px at 12% 18%,#fff 50%,transparent 51%),
+   radial-gradient(1px 1px at 78% 9%,#fff 50%,transparent 51%),
+   radial-gradient(1.5px 1.5px at 33% 42%,#cfc8ff 50%,transparent 51%),
+   radial-gradient(1px 1px at 88% 37%,#fff 50%,transparent 51%),
+   radial-gradient(1px 1px at 55% 23%,#fff 50%,transparent 51%),
+   radial-gradient(1.5px 1.5px at 6% 66%,#fff 50%,transparent 51%),
+   radial-gradient(1px 1px at 67% 71%,#cfc8ff 50%,transparent 51%),
+   radial-gradient(1px 1px at 92% 84%,#fff 50%,transparent 51%),
+   radial-gradient(1px 1px at 24% 90%,#fff 50%,transparent 51%),
+   radial-gradient(600px 400px at 85% -10%,rgba(111,92,255,.18),transparent 70%)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,textarea,select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;width:100%;outline:none}
+textarea{resize:none;line-height:1.45}
+input:focus,textarea:focus{border-color:var(--acc)}
+.hidden{display:none!important}
+.tab{position:fixed;inset:0;bottom:calc(var(--sb) + 58px);overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--st) + 12px) 16px 24px}
+h1{font-size:30px;margin:4px 0 14px;letter-spacing:-.5px}
+h2{font-size:19px;margin:22px 0 10px}
+.dim{color:var(--dim)}
+.small{font-size:13px}
+.card{background:var(--panel);border-radius:18px;padding:14px;margin-bottom:10px;position:relative}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.btn{background:var(--panel2);border-radius:12px;padding:11px 14px;font-weight:600;text-align:center}
+.btn.acc{background:var(--acc2);color:#fff}
+.btn.danger{color:var(--red)}
+.btn.wide{display:block;width:100%;margin-top:8px}
+
+/* tabbar */
+#tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--sb) + 58px);padding-bottom:var(--sb);
+  background:rgba(12,11,29,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);display:flex;z-index:5}
+#tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:11px;color:var(--dim)}
+#tabbar button b{font-size:21px;font-weight:400;filter:grayscale(1);opacity:.7}
+#tabbar button.on{color:var(--text)}
+#tabbar button.on b{filter:none;opacity:1}
+
+/* record */
+.hello{display:flex;justify-content:space-between;align-items:flex-start}
+.streak{background:var(--panel);border-radius:14px;padding:8px 12px;font-weight:700;font-size:15px;white-space:nowrap}
+.micwrap{display:flex;flex-direction:column;align-items:center;margin:26px 0 8px}
+#mic{width:156px;height:156px;border-radius:50%;font-size:56px;position:relative;
+  background:radial-gradient(circle at 35% 30%,#b9a9ff,#6f5cff 60%,#4a37d8);
+  box-shadow:0 10px 40px rgba(111,92,255,.45),inset 0 -6px 18px rgba(0,0,0,.25)}
+#mic.rec{background:radial-gradient(circle at 35% 30%,#ff9fb0,#ff4d6d 60%,#c9244a);
+  box-shadow:0 10px 40px rgba(255,77,109,.45)}
+#mic.rec::before,#mic.rec::after{content:"";position:absolute;inset:-10px;border-radius:50%;
+  border:2px solid rgba(255,107,129,.6);animation:pulse 1.6s ease-out infinite}
+#mic.rec::after{animation-delay:.8s}
+@keyframes pulse{from{transform:scale(.9);opacity:1}to{transform:scale(1.35);opacity:0}}
+#timer{font-variant-numeric:tabular-nums;font-size:22px;font-weight:600;margin-top:16px;min-height:28px}
+#hint{color:var(--dim);text-align:center;font-size:14px;line-height:1.45;margin:6px 10px 0;min-height:40px}
+#live{background:var(--panel);border-radius:16px;padding:12px 14px;min-height:70px;max-height:30vh;overflow:auto;
+  line-height:1.45;margin-top:14px;color:var(--text)}
+#live i{color:var(--dim);font-style:normal}
+.recbtns{display:flex;gap:8px;margin-top:12px}
+.recbtns .btn{flex:1}
+
+/* dream cards */
+.month{display:flex;align-items:baseline;justify-content:space-between;margin:22px 2px 10px}
+.month b{font-size:19px}
+.month span{color:var(--moon);font-size:13px;text-align:right}
+.dream .t{font-weight:650;font-size:17px;margin-right:56px}
+.dream .meta{color:var(--dim);font-size:13px;margin-top:3px}
+.dream .txt{color:#cbc7ee;font-size:14px;line-height:1.4;margin-top:8px;display:-webkit-box;
+  -webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dream .em{position:absolute;right:14px;top:12px;font-size:20px;letter-spacing:-3px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.tag{font-size:12.5px;padding:4px 9px;border-radius:10px;background:var(--panel2);color:#d5d0ff}
+.tag.p{background:rgba(88,214,160,.14);color:#9df0c9}
+.tag.l{background:rgba(255,215,106,.13);color:#ffe39a}
+.tag.i{background:rgba(160,140,255,.17);color:#cfc5ff}
+.badge{display:inline-block;font-size:11.5px;padding:2px 7px;border-radius:8px;background:var(--panel2);margin-left:4px}
+#search{margin-bottom:6px}
+.empty{color:var(--dim);text-align:center;line-height:1.5;margin:18vh 20px 0}
+.empty b{display:block;color:var(--text);font-size:18px;margin-bottom:6px}
+
+/* segmented */
+.seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;margin-bottom:14px}
+.seg button{flex:1;padding:8px 4px;border-radius:9px;font-size:14px;font-weight:600;color:var(--dim)}
+.seg button.on{background:var(--panel2);color:var(--text)}
+
+/* bestiary */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.beast{border-radius:18px;padding:14px 12px;background:var(--panel);border:1.5px solid var(--line);position:relative;overflow:hidden}
+.beast .ic{font-size:30px;height:40px;display:flex;align-items:center}
+.beast .nm{font-weight:700;font-size:16px;margin-top:6px;word-break:break-word}
+.beast .ct{font-size:12.5px;color:var(--dim);margin-top:3px}
+.beast .rr{position:absolute;right:10px;top:10px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.r1{border-color:#3a3660}.r1 .rr{color:#8f8bb8}
+.r2{border-color:#3e7bd6}.r2 .rr{color:#7fb2ff}
+.r3{border-color:#9a63ff;background:linear-gradient(160deg,#241d48,var(--panel))}.r3 .rr{color:#c49bff}
+.r4{border-color:#e7b440;background:linear-gradient(160deg,#3a2f12,var(--panel) 70%)}.r4 .rr{color:var(--moon)}
+.r0{opacity:.75;border-style:dashed}
+.rank{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.rank .n{width:26px;text-align:center;font-weight:800;color:var(--dim);font-variant-numeric:tabular-nums}
+.rank .n.g{color:var(--moon)}
+.bar{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.cand{display:flex;flex-wrap:wrap;gap:8px}
+.cand button{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:7px 11px;font-size:14px}
+.cand button small{color:var(--dim);margin-left:4px}
+
+/* game */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--panel);border-radius:16px;padding:12px 8px;text-align:center}
+.stat b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--dim)}
+.ach{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ach div{background:var(--panel);border-radius:16px;padding:12px 6px;text-align:center;font-size:12px;line-height:1.25}
+.ach div b{display:block;font-size:30px;margin-bottom:6px;font-weight:400}
+.ach div.off{opacity:.38}.ach div.off b{filter:grayscale(1)}
+.ach div small{display:block;color:var(--dim);font-size:10.5px;margin-top:4px}
+.bingo{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.bingo div{aspect-ratio:1;background:var(--panel);border-radius:12px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;font-size:10px;text-align:center;line-height:1.1;padding:3px;color:var(--dim)}
+.bingo div b{font-size:22px;font-weight:400;margin-bottom:3px;filter:grayscale(1);opacity:.5}
+.bingo div.on{background:linear-gradient(160deg,#5a47e0,#2c2470);color:#fff}
+.bingo div.on b{filter:none;opacity:1}
+.bingo div.line{box-shadow:0 0 0 2px var(--moon) inset}
+
+/* editor */
+#editor{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--st) + 8px) 16px calc(var(--sb) + 30px)}
+.etop{display:flex;align-items:center;justify-content:space-between;min-height:44px;position:sticky;top:calc(-1 * var(--st) - 8px);
+  background:var(--bg);z-index:2;margin:0 -16px;padding:0 16px}
+.etop button{color:var(--acc);font-size:17px;padding:8px 2px}
+.etop button.save{font-weight:700}
+.lbl{font-size:13px;color:var(--dim);margin:16px 2px 6px;display:flex;justify-content:space-between}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{padding:7px 11px;border-radius:12px;background:var(--panel);font-size:14px;border:1px solid transparent}
+.chip.on{background:var(--acc2);color:#fff}
+.chip.sug{border:1px dashed var(--line);color:var(--dim)}
+.chip.sug::before{content:"+ ";}
+.tin{display:flex;flex-wrap:wrap;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:6px}
+.tin .tag{display:flex;align-items:center;gap:6px;font-size:14px;padding:5px 9px}
+.tin .tag button{opacity:.6;font-size:15px;line-height:1}
+.tin input{border:0;background:none;padding:5px 4px;flex:1;min-width:110px;width:auto}
+.toggles{display:flex;gap:8px;flex-wrap:wrap}
+.stars button{font-size:26px;padding:0 3px;filter:grayscale(1);opacity:.35}
+.stars button.on{filter:none;opacity:1}
+audio{width:100%;margin-top:6px}
+
+/* sheet */
+#sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;overflow-y:auto;background:var(--panel);z-index:21;
+  border-radius:22px 22px 0 0;padding:18px 16px calc(var(--sb) + 24px)}
+#sheet h2{margin-top:0}
+#sheet .card{background:var(--panel2)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 12px}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--st) + 14px);background:#2a2550;
+  padding:12px 18px;border-radius:16px;font-size:15px;max-width:90vw;text-align:center;z-index:40;
+  box-shadow:0 8px 30px rgba(0,0,0,.5);border:1px solid #3e3875}
+.fly{position:fixed;z-index:39;pointer-events:none;font-size:26px;animation:fly 1.6s ease-out forwards}
+@keyframes fly{from{transform:translate(0,0) scale(.6);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(1.2) rotate(var(--r));opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- ============ ЗАПИСЬ ============ -->
+<section class="tab" id="t-rec">
+  <div class="hello">
+    <div>
+      <h1 id="greet">Доброе утро</h1>
+      <div class="dim small" id="today"></div>
+    </div>
+    <div class="streak" id="streakTop">🔥 0</div>
+  </div>
+  <div class="micwrap">
+    <button id="mic" aria-label="Записать сон">🎙</button>
+    <div id="timer"></div>
+    <div id="hint">Нажми и рассказывай с последнего кадра назад.<br>Глаза можно не открывать.</div>
+  </div>
+  <div id="liveWrap" class="hidden">
+    <div id="live"></div>
+    <div class="recbtns">
+      <button class="btn" id="recCancel">Отмена</button>
+      <button class="btn acc" id="recStop">Готово</button>
+    </div>
+  </div>
+  <div id="recIdle">
+    <button class="btn wide" id="writeBtn">✍️ Написать текстом</button>
+    <div id="lastDream"></div>
+    <div id="prompt" class="card small dim" style="margin-top:14px;line-height:1.45"></div>
+  </div>
+</section>
+
+<!-- ============ СНЫ ============ -->
+<section class="tab hidden" id="t-list">
+  <div class="row"><h1 class="grow">Сны</h1><button class="btn" id="menuBtn">⋯</button></div>
+  <input id="search" type="search" placeholder="Поиск по снам, людям, местам">
+  <div id="filterInfo"></div>
+  <div id="list"></div>
+</section>
+
+<!-- ============ ПОВТОРЫ ============ -->
+<section class="tab hidden" id="t-rep">
+  <h1>Повторы</h1>
+  <div class="seg" id="repSeg">
+    <button data-k="images" class="on">Бестиарий</button>
+    <button data-k="people">Труппа</button>
+    <button data-k="places">Карта</button>
+  </div>
+  <div id="rep"></div>
+</section>
+
+<!-- ============ ИГРА ============ -->
+<section class="tab hidden" id="t-game">
+  <h1>Игра</h1>
+  <div class="stats" id="stats"></div>
+  <h2 id="bingoTitle">Бинго месяца</h2>
+  <div class="dim small" style="margin:-4px 2px 10px" id="bingoSub"></div>
+  <div class="bingo" id="bingo"></div>
+  <h2>Ачивки</h2>
+  <div class="ach" id="ach"></div>
+</section>
+
+<nav id="tabbar">
+  <button data-t="t-rec" class="on"><b>🌙</b>Записать</button>
+  <button data-t="t-list"><b>📖</b>Сны</button>
+  <button data-t="t-rep"><b>🔁</b>Повторы</button>
+  <button data-t="t-game"><b>🏆</b>Игра</button>
+</nav>
+
+<!-- ============ РЕДАКТОР ============ -->
+<div id="editor" class="hidden">
+  <div class="etop">
+    <button id="edCancel">Отмена</button>
+    <b id="edHead">Новый сон</b>
+    <button id="edSave" class="save">Сохранить</button>
+  </div>
+  <div id="edAudio"></div>
+  <div class="lbl"><span>Сон</span><span id="edDictHint">🎤 на клавиатуре тоже работает</span></div>
+  <textarea id="edText" rows="7" placeholder="Что снилось? Начни с последнего кадра…"></textarea>
+  <div class="lbl">Название, как у фильма</div>
+  <input id="edTitle" placeholder="Например: Лифт в никуда">
+  <div class="lbl">Жанр</div>
+  <div class="chips" id="edGenre"></div>
+  <div class="lbl"><span>Кто</span><span>люди</span></div>
+  <div class="tin" data-k="people"></div>
+  <div class="chips sugs" data-k="people" style="margin-top:7px"></div>
+  <div class="lbl"><span>Где</span><span>места</span></div>
+  <div class="tin" data-k="places"></div>
+  <div class="chips sugs" data-k="places" style="margin-top:7px"></div>
+  <div class="lbl"><span>Образы</span><span>вещи, звери, символы</span></div>
+  <div class="tin" data-k="images"></div>
+  <div class="chips sugs" data-k="images" style="margin-top:7px"></div>
+  <div class="lbl">Что чувствовал</div>
+  <div class="chips" id="edFeel"></div>
+  <div class="lbl">Яркость</div>
+  <div class="stars" id="edVivid"></div>
+  <div class="lbl">Особое</div>
+  <div class="toggles" id="edFlags"></div>
+  <div class="lbl">Дата сна</div>
+  <input id="edDate" type="date">
+  <button class="btn wide danger hidden" id="edDel" style="margin-top:26px">Удалить сон</button>
+</div>
+
+<div id="sheetbg" class="hidden"></div>
+<div id="sheet" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const dstr = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const todayStr = () => dstr(new Date());
+const parseD = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const MONTHS = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const MONTHS_G = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const WD = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+const fmtD = s => { const d = parseD(s); return `${d.getDate()} ${MONTHS_G[d.getMonth()]}`; };
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? a : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function toast(msg, ms = 2400) {
+  const t = $('#toast'); t.innerHTML = msg; t.classList.remove('hidden');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+function burst(emojis = ['⭐','🌙','✨','💫']) {
+  const cx = innerWidth / 2, cy = innerHeight / 3;
+  for (let i = 0; i < 18; i++) {
+    const e = document.createElement('div'); e.className = 'fly';
+    e.textContent = emojis[i % emojis.length];
+    e.style.left = cx + 'px'; e.style.top = cy + 'px';
+    const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 140;
+    e.style.setProperty('--dx', Math.cos(a) * r + 'px'); e.style.setProperty('--dy', Math.sin(a) * r + 'px');
+    e.style.setProperty('--r', (Math.random() * 360 - 180) + 'deg');
+    document.body.appendChild(e); setTimeout(() => e.remove(), 1700);
+  }
+}
+
+/* ================= storage ================= */
+const KEY = 'dreams-v1', META = 'dreams-meta-v1';
+let dreams = [];
+let meta = { emoji: {}, ach: [], bingo: {} };
+try { dreams = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { dreams = []; }
+try { Object.assign(meta, JSON.parse(localStorage.getItem(META) || '{}')); } catch {}
+const save = () => localStorage.setItem(KEY, JSON.stringify(dreams));
+const saveMeta = () => localStorage.setItem(META, JSON.stringify(meta));
+const sorted = () => [...dreams].sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created));
+
+// аудио — в IndexedDB
+const idb = (() => { let p; return () => p || (p = new Promise((res, rej) => {
+  try { const r = indexedDB.open('dreams-audio', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('a');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  } catch (e) { rej(e); } })); })();
+async function audioPut(id, blob) { const db = await idb(); return new Promise((res, rej) => {
+  const tx = db.transaction('a', 'readwrite'); tx.objectStore('a').put(blob, id);
+  tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function audioGet(id) { const db = await idb(); return new Promise(res => {
+  const r = db.transaction('a').objectStore('a').get(id); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); }
+async function audioDel(id) { try { const db = await idb(); db.transaction('a', 'readwrite').objectStore('a').delete(id); } catch {} }
+
+/* ================= text analysis ================= */
+const norm = s => s.toLowerCase().replace(/ё/g, 'е');
+const ENDS = ['иями','ями','ами','ого','его','ому','ему','ыми','ими','ией','ой','ей','ий','ый','ая','яя','ое','ее','ую','юю',
+  'ом','ем','ам','ям','ах','ях','ов','ев','ия','ие','ию','ть','ла','ло','ли','ал','ил','ет','ит','ут','ют','ат','ят',
+  'а','я','о','е','и','ы','у','ю','ь','й'];
+function stem(w) { w = norm(w);
+  for (const e of ENDS) if (w.length - e.length >= 3 && w.endsWith(e)) return w.slice(0, -e.length);
+  return w; }
+const words = s => (norm(s).match(/[a-zа-я0-9-]+/g) || []).filter(w => w.length > 1);
+const STOP = new Set(('был была было были быть есть это этот эта эти этом этой этих того тоже когда потом тогда где там тут здесь ' +
+ 'очень просто какой какая какие какое какой-то кто-то что-то почему потому чтобы будто словно вроде вообще еще уже только ' +
+ 'даже может можно нужно надо сначала после перед через около между вокруг сказал сказала говорит говорил говорила пошел пошла ' +
+ 'пошли начал начала начали стал стала стали снится снилось приснилось приснился приснилась помню помнится который которая которые ' +
+ 'которых которого котором своей свой свои своих своим себя меня мной мне тебя него нее нему ней ними них наш наша наши нашей ' +
+ 'ваш тот той тем теми всех весь вся все всем всего много мало чуть почти сейчас опять снова вдруг типа короче значит наверное ' +
+ 'кажется хочу хотел хотела хотели знаю знал знала думаю думал думала такой такая такие такое так как или если они она оно ' +
+ 'мы вы ты он его их ему им нам вам нас вас там сюда туда куда откуда зачем потому затем этого этому этим один одна одно одни ' +
+ 'какой-то какая-то какие-то где-то куда-то кто-то тоже точно прямо сразу стоял стояла сидел сидела было будет будут буду ' +
+ 'нибудь ничего никто никого никак нечто чем чего чему себе собой сам сама сами самый самая очень вместе еще-то либо ' +
+ 'вижу видел видела видели смотрю смотрел смотрела говорю идет иду шел шла делал делала делаю происходит происходило ' +
+ 'момент моменте место месте человек люди людей какого-то какой-нибудь каком первый потом-то сон сна сне сном снов').split(' '));
+const STOPST = new Set([...STOP].map(stem));
+const textStems = d => new Set(words([d.text, d.title, ...(d.images||[]), ...(d.people||[]), ...(d.places||[])].join(' ')).map(stem));
+const tagMatches = (tag, stems) => { const ws = words(tag).map(stem); return ws.length && ws.every(w => stems.has(w)); };
+
+/* ================= dictionaries ================= */
+const GENRES = ['🔪 Триллер','😂 Комедия','🎭 Драма','🚀 Фантастика','👻 Хоррор','💘 Мелодрама','🗺 Приключения','🌀 Абсурд','🎥 Документалка','🧚 Сказка'];
+const FEELS = ['😨 страх','😰 тревога','😊 радость','🤩 восторг','😌 покой','😢 грусть','😡 злость','😳 стыд','🥰 нежность','🤔 странно'];
+const FLAGS = [['lucid','✨ Осознанный'],['nightmare','💀 Кошмар'],['recur','🔁 Уже снилось'],['cameTrue','🔮 Сбылось']];
+const KINDS = { people: 'Кто', places: 'Где', images: 'Образы' };
+const KIND_CLS = { people: 'p', places: 'l', images: 'i' };
+const PROMPTS = [
+  'Рассказывай с конца: последний кадр, потом что было до него.',
+  'Не открывай глаза и не шевелись первые секунды, так сон держится дольше.',
+  'Не помнишь сюжет? Назови хотя бы одно чувство или цвет.',
+  'Перед сном скажи себе: завтра я запомню сон. Работает лучше, чем кажется.',
+  'Если во сне что-то повторилось, отметь 🔁, и оно попадёт в повторы.',
+  'Придумай название как у фильма. Потом по ним смешно листать.',
+  'Заметил странность во сне? Это шанс на осознанный сон ✨',
+];
+
+/* ================= stats ================= */
+function dates() { return new Set(dreams.map(d => d.date)); }
+function streakNow() {
+  const ds = dates(); let d = new Date(); if (!ds.has(dstr(d))) d.setDate(d.getDate() - 1);
+  let n = 0; while (ds.has(dstr(d))) { n++; d.setDate(d.getDate() - 1); } return n;
+}
+function streakBest() {
+  const arr = [...dates()].sort(); let best = 0, cur = 0, prev = null;
+  for (const s of arr) { const d = parseD(s);
+    cur = prev && (d - prev) / 864e5 === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = d; }
+  return best;
+}
+// все теги одного вида: name(lower) -> {name, ids[], first, last}
+function collect(kind, list = dreams) {
+  const m = new Map();
+  for (const d of [...list].sort((a, b) => a.date.localeCompare(b.date))) for (const t of d[kind] || []) {
+    const k = norm(t.trim()); if (!k) continue;
+    let e = m.get(k); if (!e) { e = { name: t.trim(), key: k, ids: [], first: d.date, last: d.date }; m.set(k, e); }
+    if (!e.ids.includes(d.id)) e.ids.push(d.id); e.last = d.date;
+  }
+  return [...m.values()].sort((a, b) => b.ids.length - a.ids.length || b.last.localeCompare(a.last));
+}
+const rarity = n => n >= 10 ? [4, 'легенда'] : n >= 5 ? [3, 'эпик'] : n >= 3 ? [2, 'редкий'] : n >= 2 ? [1, 'обычный'] : [0, 'новичок'];
+// повторяющиеся слова, ещё не ставшие тегами
+function candidates() {
+  const tagSt = new Set(); for (const k of Object.keys(KINDS)) for (const e of collect(k)) words(e.name).forEach(w => tagSt.add(stem(w)));
+  const m = new Map();
+  for (const d of dreams) { const seen = new Set();
+    for (const w of words(d.text || '')) { if (w.length < 4 || STOP.has(w) || /\d/.test(w)) continue;
+      const s = stem(w); if (STOPST.has(s) || tagSt.has(s) || s.length < 3) continue;
+      let e = m.get(s); if (!e) { e = { s, forms: {}, ids: new Set() }; m.set(s, e); }
+      e.forms[w] = (e.forms[w] || 0) + 1; if (!seen.has(s)) { e.ids.add(d.id); seen.add(s); } } }
+  return [...m.values()].filter(e => e.ids.size >= 2)
+    .map(e => ({ word: Object.entries(e.forms).sort((a, b) => b[1] - a[1])[0][0], n: e.ids.size, ids: [...e.ids] }))
+    .sort((a, b) => b.n - a.n).slice(0, 18);
+}
+
+/* ================= bingo ================= */
+const BINGO = [
+  ['💧','Вода',['вод','мор','рек','озер','бассейн','дожд','волн','океан']],
+  ['🪂','Падение',['пада','упал','падени','сорвал']],
+  ['🕊','Полёт',['летал','летел','лета','полет','взлет','взлетел','парил']],
+  ['🏃','Погоня',['гнал','погон','убега','убежа','бежал','догоня','преслед']],
+  ['📝','Экзамен',['экзамен','контрольн','урок','сесси','зачет']],
+  ['⏰','Опоздание',['опозд','опаздыва','не успева','не успел']],
+  ['🦷','Зубы',['зуб']],
+  ['🏫','Школа',['школ','класс','одноклассн']],
+  ['👵','Детство',['детств','бабушк','дедушк']],
+  ['💔','Бывшие',['бывш']],
+  ['🛗','Лифт',['лифт']],
+  ['🚆','Поезд',['поезд','вокзал','электричк','метро','вагон']],
+  ['✈️','Самолёт',['самолет','аэропорт','рейс']],
+  ['🐾','Животное',['собак','кошк','=кот','=кота','=коту','=котом','котен','звер','животн','волк','змей','змея','медвед','лошад']],
+  ['🕯','Умерший',['умер','покойн','мертв','похорон']],
+  ['⭐','Звезда',['знаменит','звезд','актер','актрис','президент','певец','певиц']],
+  ['💍','Свадьба',['свадьб','невест','жених']],
+  ['📱','Телефон',['телефон','звонок','звонил','звонила','сообщени']],
+  ['💰','Деньги',['деньг','денег','кошел','купюр','золот']],
+  ['🧭','Потерялся',['потерял','заблуд','потерян','искал','искала']],
+  ['🚪','Дверь',['двер']],
+  ['🪜','Лестница',['лестниц','ступен']],
+  ['🔥','Огонь',['огон','огн','пожар','горел','горит']],
+  ['🚗','Машина',['машин','авто','за рулем','руль']],
+  ['👶','Ребёнок',['ребен','малыш','младен','беремен']],
+  ['⚔️','Война',['войн','стрел','оружи','пистолет','бомб']],
+  ['🏚','Чужой дом',['чужой дом','чужом доме','незнаком','комнат']],
+  ['🌊','Цунами',['цунами','наводнен','потоп']],
+  ['🧟','Монстр',['монстр','чудовищ','зомби','демон']],
+  ['🙈','Голый',['голый','голая','голым','голой','без одежд','раздет']],
+];
+function seeded(seed) { let s = seed; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+function bingoBoard(ym) {
+  const r = seeded(Number(ym.replace('-', ''))); const pool = BINGO.map((x, i) => i);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const cells = pool.slice(0, 24).map(i => BINGO[i]); cells.splice(12, 0, ['🌙','Свободно',null]); return cells;
+}
+function cellHit(cell, list) {
+  if (!cell[2]) return true;
+  return list.some(d => { const txt = ' ' + norm([d.text, d.title, ...(d.images||[]), ...(d.people||[]), ...(d.places||[])].join(' ')) + ' ';
+    const ws = words(txt);
+    return cell[2].some(p => p.startsWith('=') ? ws.includes(p.slice(1)) : p.includes(' ') ? txt.includes(p) : ws.some(w => w.startsWith(p))); });
+}
+function bingoState(ym) {
+  const list = dreams.filter(d => d.date.startsWith(ym)); const cells = bingoBoard(ym);
+  const on = cells.map(c => cellHit(c, list));
+  const lines = []; for (let i = 0; i < 5; i++) { lines.push([0,1,2,3,4].map(j => i*5+j)); lines.push([0,1,2,3,4].map(j => j*5+i)); }
+  lines.push([0,6,12,18,24], [4,8,12,16,20]);
+  const full = lines.filter(l => l.every(i => on[i]));
+  return { cells, on, full, inLine: new Set(full.flat()) };
+}
+
+/* ================= achievements ================= */
+function achList() {
+  const n = dreams.length, best = streakBest(), people = collect('people').length;
+  const all = ['images','people','places'].flatMap(k => collect(k));
+  const maxRep = all.reduce((m, e) => Math.max(m, e.ids.length), 0);
+  const genres = new Set(dreams.map(d => d.genre).filter(Boolean)).size;
+  const voice = dreams.filter(d => d.voice).length;
+  const early = dreams.some(d => { const h = new Date(d.created).getHours(); return h >= 4 && h < 7; });
+  const ymNow = todayStr().slice(0, 7);
+  const bingoAny = Object.values(meta.bingo || {}).some(Boolean) || bingoState(ymNow).full.length > 0;
+  return [
+    ['🌱','Первый сон','1 запись', n >= 1],
+    ['🔥','Три утра','3 дня подряд', best >= 3],
+    ['📅','Неделя снов','7 дней подряд', best >= 7],
+    ['🌕','Лунный цикл','30 дней подряд', best >= 30],
+    ['📚','Десятка','10 снов', n >= 10],
+    ['🏛','Архив','50 снов', n >= 50],
+    ['👑','Сотня','100 снов', n >= 100],
+    ['✨','Осознанный','понял, что спишь', dreams.some(d => d.lucid)],
+    ['💀','Пережил кошмар','отметил кошмар', dreams.some(d => d.nightmare)],
+    ['🔮','Пророк','сон сбылся', dreams.some(d => d.cameTrue)],
+    ['🔁','Дежавю','первый повтор', maxRep >= 2],
+    ['🐉','Легенда','образ 5 раз', maxRep >= 5],
+    ['🎭','Труппа','10 разных людей', people >= 10],
+    ['🍿','Киноман','5 разных жанров', genres >= 5],
+    ['🎙','Голосом','10 голосовых', voice >= 10],
+    ['🐦','Ранняя пташка','запись до 7 утра', early],
+    ['🌟','Яркий','сон на 5 звёзд', dreams.some(d => d.vivid === 5)],
+    ['🎲','Бинго','собрал линию', bingoAny],
+  ];
+}
+function checkAch() {
+  const got = achList().filter(a => a[3]).map(a => a[1]);
+  const fresh = got.filter(x => !meta.ach.includes(x));
+  meta.ach = got;
+  const ym = todayStr().slice(0, 7); const bs = bingoState(ym);
+  if (bs.full.length && !meta.bingo[ym]) { meta.bingo[ym] = true; fresh.push('BINGO'); }
+  saveMeta();
+  if (fresh.length) {
+    const a = achList().find(x => x[1] === fresh.filter(f => f !== 'BINGO')[0]);
+    setTimeout(() => { burst(); toast(fresh.includes('BINGO') && !a ? '🎲 БИНГО! Линия собрана' :
+      `🏆 Новая ачивка: <b>${esc(a ? a[0] + ' ' + a[1] : '')}</b>${fresh.length > 1 ? ` и ещё ${fresh.length - 1}` : ''}`, 3200); }, 350);
+  }
+}
+
+/* ================= tabs ================= */
+let curTab = 't-rec';
+function showTab(id) {
+  curTab = id; $$('.tab').forEach(t => t.classList.toggle('hidden', t.id !== id));
+  $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
+  render();
+}
+$$('#tabbar button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+function render() {
+  ({ 't-rec': renderRec, 't-list': renderList, 't-rep': renderRep, 't-game': renderGame })[curTab]();
+}
+
+/* ================= record tab ================= */
+function renderRec() {
+  const h = new Date().getHours();
+  $('#greet').textContent = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+  const d = new Date(); $('#today').textContent = `${cap(WD[d.getDay()])}, ${d.getDate()} ${MONTHS_G[d.getMonth()]}`;
+  const s = streakNow(); $('#streakTop').textContent = (s ? '🔥 ' : '💤 ') + s;
+  const last = sorted()[0];
+  const has = last && last.date === todayStr();
+  $('#lastDream').innerHTML = last ? `<h2>${has ? 'Сегодня' : 'Последний сон'}</h2>` + dreamCard(last) : '';
+  bindCards($('#lastDream'));
+  $('#prompt').textContent = '💡 ' + PROMPTS[(new Date().getDate()) % PROMPTS.length];
+}
+
+let rec = null; // {mr, chunks, sr, committed, session, t0, timer, cancelled}
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+async function startRec() {
+  if (rec) return;
+  rec = { chunks: [], committed: '', session: '', t0: Date.now(), mime: '' };
+  $('#mic').classList.add('rec'); $('#mic').textContent = '⏹';
+  $('#liveWrap').classList.remove('hidden'); $('#recIdle').classList.add('hidden');
+  $('#hint').textContent = 'Слушаю… С конца: последний кадр, потом раньше.';
+  $('#live').innerHTML = '<i>Говори, текст появится здесь…</i>';
+  rec.timer = setInterval(() => { const s = Math.floor((Date.now() - rec.t0) / 1000); $('#timer').textContent = `${Math.floor(s/60)}:${pad(s%60)}`; }, 250);
+  $('#timer').textContent = '0:00';
+  // запись звука
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!rec) { stream.getTracks().forEach(t => t.stop()); return; }
+    rec.stream = stream;
+    const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+    rec.mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); rec.mime = rec.mr.mimeType || mime;
+    rec.mr.ondataavailable = e => e.data && e.data.size && rec && rec.chunks.push(e.data);
+    rec.mr.start(1000);
+  } catch (e) { rec.audioErr = true; }
+  // распознавание речи
+  if (SR) {
+    const startSR = () => {
+      if (!rec || rec.stopping) return;
+      const sr = new SR(); sr.lang = 'ru-RU'; sr.continuous = true; sr.interimResults = true; rec.sr = sr;
+      sr.onresult = ev => { let fin = '', tmp = '';
+        for (let i = 0; i < ev.results.length; i++) { const r = ev.results[i]; (r.isFinal ? (fin += r[0].transcript + ' ') : (tmp += r[0].transcript)); }
+        rec.session = fin; rec.interim = tmp; showLive(); };
+      sr.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') rec.srDead = true; };
+      sr.onend = () => { if (!rec) return; rec.committed += rec.session + (rec.interim ? rec.interim + ' ' : ''); rec.session = ''; rec.interim = '';
+        if (rec.stopping) { rec.srDone && rec.srDone(); return; }
+        if (!rec.srDead) setTimeout(startSR, 150); else showLive(); };
+      try { sr.start(); } catch { rec.srDead = true; }
+    };
+    startSR();
+  } else rec.srDead = true;
+  setTimeout(() => { if (rec && rec.srDead && !liveText()) $('#live').innerHTML = rec.audioErr
+    ? '<i>Нет доступа к микрофону. Разреши его в настройках или нажми Готово и напиши текстом.</i>'
+    : '<i>Расшифровка на лету тут не работает, но звук пишется. После записи можно надиктовать текст микрофоном на клавиатуре.</i>'; }, 1500);
+}
+const liveText = () => rec ? (rec.committed + rec.session + (rec.interim || '')).replace(/\s+/g, ' ').trim() : '';
+function showLive() { if (!rec) return; const fin = (rec.committed + rec.session).trim(), tmp = rec.interim || '';
+  $('#live').innerHTML = fin || tmp ? esc(fin) + (tmp ? ' <i>' + esc(tmp) + '</i>' : '') : '<i>Говори, текст появится здесь…</i>';
+  $('#live').scrollTop = 1e6; }
+async function stopRec(cancel) {
+  if (!rec) return; const r = rec; r.stopping = true; clearInterval(r.timer);
+  $('#mic').classList.remove('rec'); $('#mic').textContent = '🎙'; $('#timer').textContent = '';
+  $('#hint').innerHTML = 'Нажми и рассказывай с последнего кадра назад.<br>Глаза можно не открывать.';
+  $('#liveWrap').classList.add('hidden'); $('#recIdle').classList.remove('hidden');
+  const srWait = r.sr && !r.srDead ? new Promise(res => { r.srDone = res; try { r.sr.stop(); } catch { res(); } setTimeout(res, 1500); }) : Promise.resolve();
+  const mrWait = r.mr && r.mr.state !== 'inactive' ? new Promise(res => { r.mr.onstop = res; try { r.mr.stop(); } catch { res(); } setTimeout(res, 2000); }) : Promise.resolve();
+  await Promise.all([srWait, mrWait]);
+  if (r.stream) r.stream.getTracks().forEach(t => t.stop());
+  const text = (r.committed + r.session + (r.interim || '')).replace(/\s+/g, ' ').trim();
+  rec = null;
+  if (cancel) return;
+  const blob = r.chunks.length ? new Blob(r.chunks, { type: r.mime || 'audio/mp4' }) : null;
+  const secs = Math.round((Date.now() - r.t0) / 1000);
+  openEditor(null, { text: text ? cap(text) : '', blob, secs });
+}
+$('#mic').onclick = () => rec ? stopRec(false) : startRec();
+$('#recStop').onclick = () => stopRec(false);
+$('#recCancel').onclick = () => stopRec(true);
+$('#writeBtn').onclick = () => openEditor(null, {});
+
+/* ================= dream card ================= */
+function dreamCard(d) {
+  const em = (d.feelings || []).map(f => f.split(' ')[0]).slice(0, 3).join('');
+  const fl = FLAGS.filter(([k]) => d[k]).map(([, l]) => `<span class="badge">${l.split(' ')[0]}</span>`).join('');
+  const tg = ['people','places','images'].flatMap(k => (d[k] || []).map(t => `<span class="tag ${KIND_CLS[k]}">${esc(t)}</span>`)).join('');
+  return `<div class="card dream" data-id="${d.id}">
+    ${em ? `<div class="em">${em}</div>` : ''}
+    <div class="t">${esc(d.title || 'Без названия')}${fl}</div>
+    <div class="meta">${fmtD(d.date)}${d.genre ? ' · ' + esc(d.genre) : ''}${d.vivid ? ' · ' + '★'.repeat(d.vivid) : ''}${d.audio ? ' · 🎙' : ''}</div>
+    ${d.text ? `<div class="txt">${esc(d.text)}</div>` : ''}
+    ${tg ? `<div class="tags">${tg}</div>` : ''}
+  </div>`;
+}
+function bindCards(root) { root.querySelectorAll('.dream').forEach(c => c.onclick = () => openEditor(c.dataset.id)); }
+
+/* ================= list tab ================= */
+let filter = null; // {kind, key, name}
+function renderList() {
+  const q = norm($('#search').value.trim());
+  let list = sorted();
+  if (filter) list = list.filter(d => (d[filter.kind] || []).some(t => norm(t) === filter.key));
+  if (q) list = list.filter(d => norm([d.title, d.text, d.genre, ...(d.people||[]), ...(d.places||[]), ...(d.images||[]), ...(d.feelings||[])].join(' ')).includes(q));
+  $('#filterInfo').innerHTML = filter ? `<div class="row card" style="padding:10px 14px"><span class="grow">Только: <b>${esc(filter.name)}</b></span><button class="btn" id="unfilter">✕</button></div>` : '';
+  if (filter) $('#unfilter').onclick = () => { filter = null; renderList(); };
+  if (!dreams.length) { $('#list').innerHTML = `<div class="empty"><b>Пока пусто</b>Запиши первый сон на вкладке 🌙</div>`; return; }
+  if (!list.length) { $('#list').innerHTML = `<div class="empty">Ничего не нашлось</div>`; return; }
+  const byM = new Map(); for (const d of list) { const k = d.date.slice(0, 7); if (!byM.has(k)) byM.set(k, []); byM.get(k).push(d); }
+  let html = '';
+  for (const [ym, arr] of byM) {
+    const [y, m] = ym.split('-').map(Number);
+    const all = dreams.filter(d => d.date.startsWith(ym));
+    const top = ['images','people','places'].flatMap(k => collect(k, all)).sort((a, b) => b.ids.length - a.ids.length)[0];
+    html += `<div class="month"><b>${cap(MONTHS[m-1])}${y !== new Date().getFullYear() ? ' ' + y : ''}</b>
+      <span>${top && top.ids.length > 1 ? `Сезон: ${esc(top.name)}` : `${all.length} ${plural(all.length,'сон','сна','снов')}`}</span></div>`;
+    html += arr.map(dreamCard).join('');
+  }
+  $('#list').innerHTML = html; bindCards($('#list'));
+}
+$('#search').oninput = renderList;
+
+/* ================= repeats tab ================= */
+let repKind = 'images';
+$$('#repSeg button').forEach(b => b.onclick = () => { repKind = b.dataset.k; $$('#repSeg button').forEach(x => x.classList.toggle('on', x === b)); renderRep(); });
+const defEmoji = { images: '🔮', people: '👤', places: '📍' };
+function renderRep() {
+  const all = collect(repKind);
+  let html = '';
+  if (!all.length) html = `<div class="empty"><b>${repKind === 'images' ? 'Бестиарий пуст' : repKind === 'people' ? 'Труппа пока не набрана' : 'Карта пока белая'}</b>
+    Отмечай в снах ${repKind === 'images' ? 'образы' : repKind === 'people' ? 'людей' : 'места'}. Всё, что повторится, появится тут.</div>`;
+  else if (repKind === 'images') {
+    const rep = all.filter(e => e.ids.length >= 2), once = all.filter(e => e.ids.length < 2);
+    html += rep.length ? `<div class="grid">${rep.map(beast).join('')}</div>` :
+      `<div class="card dim small">Пока ни один образ не повторился. Как только что-то приснится второй раз, оно получит карточку.</div>`;
+    if (once.length) html += `<h2>Встречались один раз</h2><div class="grid">${once.slice(0, 40).map(beast).join('')}</div>`;
+  } else {
+    const max = all[0].ids.length;
+    html += all.map((e, i) => `<div class="card rank" data-k="${esc(e.key)}">
+      <div class="n ${i < 3 ? 'g' : ''}">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</div>
+      <div style="font-size:24px">${meta.emoji[repKind + ':' + e.key] || defEmoji[repKind]}</div>
+      <div class="grow"><b>${esc(e.name)}</b> <span class="dim small">· ${e.ids.length} ${plural(e.ids.length,'раз','раза','раз')}</span>
+        <div class="bar"><i style="width:${Math.round(e.ids.length / max * 100)}%"></i></div>
+        <div class="dim small" style="margin-top:5px">${e.first === e.last ? fmtD(e.first) : `с ${fmtD(e.first)} по ${fmtD(e.last)}`}</div></div>
+    </div>`).join('');
+  }
+  const cand = candidates();
+  if (cand.length) html += `<h2>Повторяется в текстах</h2><div class="dim small" style="margin:-4px 2px 10px">Нажми, чтобы сделать это ${repKind === 'images' ? 'образом' : repKind === 'people' ? 'человеком' : 'местом'} во всех снах, где оно есть.</div>
+    <div class="cand">${cand.map(c => `<button data-w="${esc(c.word)}">${esc(c.word)}<small>×${c.n}</small></button>`).join('')}</div>`;
+  $('#rep').innerHTML = html;
+  $$('#rep [data-k]').forEach(el => el.onclick = () => openTag(repKind, el.dataset.k));
+  $$('#rep .cand button').forEach(b => b.onclick = () => adoptWord(b.dataset.w));
+}
+function beast(e) {
+  const [r, rn] = rarity(e.ids.length);
+  return `<div class="beast r${r}" data-k="${esc(e.key)}"><div class="rr">${rn}</div>
+    <div class="ic">${meta.emoji['images:' + e.key] || defEmoji.images}</div>
+    <div class="nm">${esc(cap(e.name))}</div><div class="ct">×${e.ids.length} · с ${fmtD(e.first)}</div></div>`;
+}
+function adoptWord(w) {
+  const st = stem(w); let n = 0;
+  for (const d of dreams) { if (!words(d.text || '').some(x => stem(x) === st)) continue;
+    d[repKind] = d[repKind] || []; if (!d[repKind].some(t => norm(t) === norm(w))) { d[repKind].push(w); n++; } }
+  save(); toast(`"${esc(w)}" добавлено в ${n} ${plural(n,'сон','сна','снов')}`); checkAch(); renderRep();
+}
+function openTag(kind, key) {
+  const e = collect(kind).find(x => x.key === key); if (!e) return;
+  const list = sorted().filter(d => e.ids.includes(d.id));
+  const feel = {}; list.forEach(d => (d.feelings || []).forEach(f => feel[f] = (feel[f] || 0) + 1));
+  const feelTop = Object.entries(feel).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const with_ = {}; for (const k of ['people','places','images']) list.forEach(d => (d[k] || []).forEach(t => { if (norm(t) !== key) with_[t] = (with_[t] || 0) + 1; }));
+  const withTop = Object.entries(with_).filter(x => x[1] >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const [r, rn] = rarity(e.ids.length); const ek = kind + ':' + key;
+  openSheet(`<div class="grab"></div>
+    <div class="row"><input id="tgEmoji" value="${esc(meta.emoji[ek] || defEmoji[kind])}" style="width:62px;font-size:28px;text-align:center;padding:6px">
+      <div class="grow"><h2 style="margin:0">${esc(cap(e.name))}</h2><div class="dim small">${KINDS[kind]} · ${rn} · ${e.ids.length} ${plural(e.ids.length,'сон','сна','снов')}</div></div></div>
+    <div class="card small" style="margin-top:14px;line-height:1.6">
+      Впервые: <b>${fmtD(e.first)}</b><br>Последний раз: <b>${fmtD(e.last)}</b>
+      ${feelTop.length ? `<br>Обычно рядом: ${feelTop.map(f => f[0]).join(', ')}` : ''}
+      ${withTop.length ? `<br>Часто вместе с: ${withTop.map(w => esc(w[0])).join(', ')}` : ''}
+    </div>
+    <div class="row" style="margin:6px 0 4px"><input id="tgName" value="${esc(e.name)}"><button class="btn" id="tgRename">Переименовать</button></div>
+    <div class="dim small" style="margin:0 2px 10px">Если такое имя уже есть, теги склеятся.</div>
+    <div id="tgList">${list.map(dreamCard).join('')}</div>
+    <button class="btn wide" id="tgFilter">Показать во вкладке Сны</button>
+    <button class="btn wide danger" id="tgDel">Убрать из всех снов</button>`);
+  $('#tgEmoji').onchange = () => { const v = $('#tgEmoji').value.trim(); if (v) meta.emoji[ek] = [...v].slice(0, 2).join(''); else delete meta.emoji[ek]; saveMeta(); render(); };
+  $('#tgRename').onclick = () => { const nv = $('#tgName').value.trim(); if (!nv) return;
+    for (const d of dreams) if (d[kind] && d[kind].some(t => norm(t) === key)) {
+      d[kind] = d[kind].filter(t => norm(t) !== key && norm(t) !== norm(nv)); d[kind].push(nv); }
+    if (meta.emoji[ek]) { meta.emoji[kind + ':' + norm(nv)] = meta.emoji[ek]; delete meta.emoji[ek]; saveMeta(); }
+    save(); closeSheet(); render(); toast('Готово'); };
+  $('#tgFilter').onclick = () => { filter = { kind, key, name: e.name }; $('#search').value = ''; closeSheet(); showTab('t-list'); };
+  $('#tgDel').onclick = () => { if (!confirm(`Убрать "${e.name}" из всех снов?`)) return;
+    dreams.forEach(d => d[kind] && (d[kind] = d[kind].filter(t => norm(t) !== key))); save(); closeSheet(); render(); };
+  $('#tgList').querySelectorAll('.dream').forEach(c => c.onclick = () => { closeSheet(); openEditor(c.dataset.id); });
+}
+
+/* ================= game tab ================= */
+function renderGame() {
+  const n = dreams.length, s = streakNow(), b = streakBest();
+  const lucid = dreams.filter(d => d.lucid).length;
+  const beasts = collect('images').filter(e => e.ids.length >= 2).length;
+  const ppl = collect('people').length;
+  $('#stats').innerHTML = [[s ? '🔥 ' + s : '💤 0', 'серия'], [b, 'рекорд'], [n, plural(n,'сон','сна','снов')],
+    [beasts, 'в бестиарии'], [ppl, 'в труппе'], [lucid, 'осознанных']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+  const ym = todayStr().slice(0, 7); const bs = bingoState(ym);
+  $('#bingoTitle').textContent = `Бинго: ${MONTHS[Number(ym.slice(5)) - 1]}`;
+  const got = bs.on.filter(Boolean).length - 1;
+  $('#bingoSub').textContent = bs.full.length ? `🎉 Собрано линий: ${bs.full.length}. Клетки закрываются сами, по словам в снах.`
+    : `Закрыто ${got} из 24. Клетки закрываются сами, когда это есть в сне. Карточка новая каждый месяц.`;
+  $('#bingo').innerHTML = bs.cells.map((c, i) => `<div class="${bs.on[i] ? 'on' : ''} ${bs.inLine.has(i) ? 'line' : ''}"><b>${c[0]}</b>${c[1]}</div>`).join('');
+  $('#ach').innerHTML = achList().map(([e, t, d, ok]) => `<div class="${ok ? '' : 'off'}"><b>${e}</b>${t}<small>${d}</small></div>`).join('');
+}
+
+/* ================= editor ================= */
+let ed = null; // {d (copy), isNew, blob}
+function openEditor(id, init = {}) {
+  const src = id ? dreams.find(x => x.id === id) : null;
+  const d = src ? JSON.parse(JSON.stringify(src)) : { id: uid(), date: todayStr(), created: Date.now(), title: '', genre: '', text: init.text || '',
+    people: [], places: [], images: [], feelings: [], vivid: 0, voice: !!init.blob || !!init.text, audio: !!init.blob };
+  // если записали после полуночи и до 4 утра — это сон прошлой ночи, но дата всё равно сегодняшняя (утро)
+  ed = { d, isNew: !src, blob: init.blob || null };
+  $('#edHead').textContent = src ? fmtD(d.date) : 'Новый сон';
+  $('#edText').value = d.text; $('#edTitle').value = d.title; $('#edDate').value = d.date;
+  $('#edDel').classList.toggle('hidden', !src);
+  $('#edAudio').innerHTML = '';
+  const showAudio = blob => { if (!blob) return; const url = URL.createObjectURL(blob);
+    $('#edAudio').innerHTML = `<div class="lbl"><span>🎙 Запись${init.secs ? ' · ' + Math.floor(init.secs/60) + ':' + pad(init.secs%60) : ''}</span><button id="audDel" class="dim small">удалить звук</button></div><audio controls src="${url}" preload="metadata"></audio>`;
+    $('#audDel').onclick = () => { if (!confirm('Удалить звук? Текст останется.')) return; ed.blob = null; ed.dropAudio = true; ed.d.audio = false; $('#edAudio').innerHTML = ''; }; };
+  if (ed.blob) showAudio(ed.blob); else if (d.audio) audioGet(d.id).then(b => ed && ed.d.id === d.id && showAudio(b));
+  renderEditor();
+  $('#editor').classList.remove('hidden'); $('#editor').scrollTop = 0;
+  if (ed.isNew && !d.text) setTimeout(() => $('#edText').focus(), 250);
+}
+function renderEditor() {
+  const d = ed.d;
+  $('#edGenre').innerHTML = GENRES.map(g => `<button class="chip ${d.genre === g ? 'on' : ''}" data-v="${g}">${g}</button>`).join('');
+  $$('#edGenre .chip').forEach(b => b.onclick = () => { d.genre = d.genre === b.dataset.v ? '' : b.dataset.v; renderEditor(); });
+  $('#edFeel').innerHTML = FEELS.map(f => `<button class="chip ${d.feelings.includes(f) ? 'on' : ''}" data-v="${f}">${f}</button>`).join('');
+  $$('#edFeel .chip').forEach(b => b.onclick = () => { const v = b.dataset.v; d.feelings = d.feelings.includes(v) ? d.feelings.filter(x => x !== v) : [...d.feelings, v]; renderEditor(); });
+  $('#edVivid').innerHTML = [1,2,3,4,5].map(i => `<button class="${d.vivid >= i ? 'on' : ''}" data-v="${i}">⭐</button>`).join('');
+  $$('#edVivid button').forEach(b => b.onclick = () => { const v = +b.dataset.v; d.vivid = d.vivid === v ? 0 : v; renderEditor(); });
+  $('#edFlags').innerHTML = FLAGS.map(([k, l]) => `<button class="chip ${d[k] ? 'on' : ''}" data-v="${k}">${l}</button>`).join('');
+  $$('#edFlags .chip').forEach(b => b.onclick = () => { d[b.dataset.v] = !d[b.dataset.v]; renderEditor(); });
+  for (const k of Object.keys(KINDS)) renderTin(k);
+}
+function renderTin(k) {
+  const d = ed.d, box = $(`.tin[data-k="${k}"]`);
+  box.innerHTML = d[k].map((t, i) => `<span class="tag ${KIND_CLS[k]}">${esc(t)}<button data-i="${i}">×</button></span>`).join('') +
+    `<input placeholder="${k === 'people' ? 'мама, Саша, незнакомец…' : k === 'places' ? 'школа, бабушкин дом…' : 'лифт, вода, собака…'}" enterkeyhint="done">`;
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { d[k].splice(+b.dataset.i, 1); renderTin(k); });
+  const inp = box.querySelector('input');
+  const add = () => { const parts = inp.value.split(/[,;]/).map(x => x.trim()).filter(Boolean);
+    for (const v of parts) if (!d[k].some(t => norm(t) === norm(v))) d[k].push(v);
+    if (parts.length) { renderTin(k); box.querySelector('input').focus(); } };
+  inp.onkeydown = e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } };
+  inp.onblur = () => { if (inp.value.trim()) add(); };
+  box.onclick = e => { if (e.target === box) inp.focus(); };
+  renderSugs(k);
+}
+function renderSugs(k) {
+  const d = ed.d, el = $(`.sugs[data-k="${k}"]`);
+  const text = $('#edText').value + ' ' + $('#edTitle').value;
+  const st = new Set(words(text).map(stem));
+  const have = new Set(d[k].map(norm));
+  const known = collect(k, dreams.filter(x => x.id !== d.id));
+  // известные теги, которые есть в тексте, — первыми; дальше просто частые
+  const inText = known.filter(e => !have.has(e.key) && tagMatches(e.name, st));
+  const frequent = known.filter(e => !have.has(e.key) && !inText.includes(e)).slice(0, inText.length ? 3 : 6);
+  let extra = [];
+  if (k === 'people') { // слова с большой буквы не в начале предложения — похоже на имена
+    const seen = new Set([...have, ...inText.map(e => e.key)]);
+    const re = /(?:[^.!?…\s]\s+)([А-ЯЁA-Z][а-яёa-z]{2,})/g; let m;
+    while ((m = re.exec(text))) { const w = m[1]; if (!seen.has(norm(w)) && !STOP.has(norm(w))) { seen.add(norm(w)); extra.push(w); } }
+    extra = extra.slice(0, 4);
+  }
+  const items = [...inText.map(e => [e.name, true]), ...extra.map(w => [w, true]), ...frequent.map(e => [e.name, false])];
+  el.innerHTML = items.map(([n, hot]) => `<button class="chip sug" ${hot ? 'style="color:var(--text);border-color:var(--acc)"' : ''} data-v="${esc(n)}">${esc(n)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { d[k].push(b.dataset.v); renderTin(k); });
+}
+let sugT; $('#edText').oninput = $('#edTitle').oninput = () => { clearTimeout(sugT); sugT = setTimeout(() => Object.keys(KINDS).forEach(renderSugs), 400); };
+function closeEditor() { $('#editor').classList.add('hidden'); ed = null; document.activeElement && document.activeElement.blur(); }
+$('#edCancel').onclick = () => {
+  if (ed && ed.isNew && (ed.blob || $('#edText').value.trim()) && !confirm('Не сохранять этот сон?')) return;
+  closeEditor(); };
+$('#edSave').onclick = async () => {
+  const d = ed.d;
+  $$('.tin input').forEach(i => i.value.trim() && i.onblur());
+  d.text = $('#edText').value.trim(); d.title = $('#edTitle').value.trim(); d.date = $('#edDate').value || d.date;
+  if (!d.text && !d.title && !d.images.length && !d.people.length && !d.places.length && !d.feelings.length && !ed.blob && !d.audio) { toast('Пустой сон не сохранить'); return; }
+  if (!d.title) d.title = autoTitle(d);
+  if (ed.blob) { try { await audioPut(d.id, ed.blob); d.audio = true; } catch { d.audio = false; toast('Звук не сохранился, текст сохранён'); } }
+  if (ed.dropAudio) { audioDel(d.id); d.audio = false; }
+  const i = dreams.findIndex(x => x.id === d.id); if (i >= 0) dreams[i] = d; else dreams.push(d);
+  save(); const isNew = ed.isNew; closeEditor();
+  if (isNew) { const s = streakNow(); toast(s > 1 ? `🔥 Серия: ${s} ${plural(s,'день','дня','дней')} подряд` : '🌙 Сон записан'); }
+  checkAch(); render();
+};
+$('#edDel').onclick = () => { if (!confirm('Удалить этот сон насовсем?')) return;
+  dreams = dreams.filter(x => x.id !== ed.d.id); audioDel(ed.d.id); save(); closeEditor(); render(); };
+function autoTitle(d) {
+  const pick = d.images[0] || d.places[0] || d.people[0];
+  if (pick) return cap(pick);
+  const first = (d.text || '').split(/[.!?…\n]/)[0].trim();
+  if (!first) return 'Без названия';
+  return first.length <= 34 ? first : first.slice(0, 32).replace(/\s+\S*$/, '') + '…';
+}
+
+/* ================= sheet / menu ================= */
+function openSheet(html) { $('#sheet').innerHTML = html; $('#sheet').scrollTop = 0; $('#sheet').classList.remove('hidden'); $('#sheetbg').classList.remove('hidden'); }
+function closeSheet() { $('#sheet').classList.add('hidden'); $('#sheetbg').classList.add('hidden'); }
+$('#sheetbg').onclick = closeSheet;
+$('#menuBtn').onclick = () => {
+  const ym = todayStr().slice(0, 7);
+  openSheet(`<div class="grab"></div><h2>Выгрузка</h2>
+    <button class="btn wide" id="mdMonth">📝 Этот месяц в md</button>
+    <button class="btn wide" id="mdAll">📝 Все сны в md</button>
+    <div class="dim small" style="margin:8px 2px 0;line-height:1.4">Md удобно отдать Claude: он найдёт связи и напишет выпуск месяца.</div>
+    <h2>Резервная копия</h2>
+    <button class="btn wide" id="bkSave">💾 Сохранить копию (JSON)</button>
+    <button class="btn wide" id="bkLoad">📂 Загрузить копию</button>
+    <div class="dim small" style="margin:8px 2px 0;line-height:1.4">Всё хранится только на этом телефоне. Голосовые в копию не попадают, только текст.</div>`);
+  $('#mdMonth').onclick = () => shareFile(`сны-${ym}.md`, toMd(dreams.filter(d => d.date.startsWith(ym)), `Сны: ${MONTHS[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`), 'text/markdown');
+  $('#mdAll').onclick = () => shareFile(`сны-все.md`, toMd(dreams, 'Дневник снов'), 'text/markdown');
+  $('#bkSave').onclick = () => shareFile(`сны-копия-${todayStr()}.json`, JSON.stringify({ v: 1, dreams, meta }, null, 1), 'application/json');
+  $('#bkLoad').onclick = () => $('#importFile').click();
+};
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.dreams)) throw 0;
+    const ids = new Set(dreams.map(d => d.id)); let n = 0;
+    for (const d of j.dreams) if (d && d.id && d.date && !ids.has(d.id)) { d.audio = false; dreams.push(d); n++; }
+    if (j.meta && j.meta.emoji) meta.emoji = Object.assign({}, j.meta.emoji, meta.emoji);
+    save(); saveMeta(); closeSheet(); checkAch(); render(); toast(`Загружено снов: ${n}`);
+  } catch { toast('Не получилось прочитать файл'); }
+};
+async function shareFile(name, text, type) {
+  const file = new File([text], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function toMd(list, title) {
+  list = [...list].sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
+  let s = `# ${title}\n\n${list.length} ${plural(list.length,'сон','сна','снов')}\n`;
+  const top = (k, h) => { const c = collect(k, list).filter(e => e.ids.length >= 2).slice(0, 10);
+    if (c.length) s += `\n**${h}:** ` + c.map(e => `${e.name} (${e.ids.length})`).join(', ') + '\n'; };
+  top('images', 'Повторяющиеся образы'); top('people', 'Кто снится чаще'); top('places', 'Где чаще');
+  for (const d of list) {
+    s += `\n## ${d.date} — ${d.title || 'Без названия'}${d.genre ? ` (${d.genre.replace(/^\S+\s/, '').toLowerCase()})` : ''}\n`;
+    if (d.places.length) s += `**Где:** ${d.places.join(', ')}  \n`;
+    if (d.people.length) s += `**Кто:** ${d.people.join(', ')}  \n`;
+    if (d.images.length) s += `**Образы:** ${d.images.join(', ')}  \n`;
+    if (d.feelings.length) s += `**Чувство:** ${d.feelings.join(', ')}  \n`;
+    const fl = FLAGS.filter(([k]) => d[k]).map(([, l]) => l); if (d.vivid) fl.unshift('★'.repeat(d.vivid));
+    if (fl.length) s += `**Отметки:** ${fl.join(', ')}  \n`;
+    if (d.text) s += `\n${d.text}\n`;
+  }
+  return s;
+}
+
+/* ================= init ================= */
+render();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !rec) render(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
