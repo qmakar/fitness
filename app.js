@@ -1112,15 +1112,15 @@ const DFIELDS = [
 function trainedOn(iso) { return num((S.diary[iso] || {}).trainMin) > 0 || S.sessions.some((s) => s.date === iso && s.workoutId); }
 /* Оценка значения дня относительно целей: 'good' | 'warn' | 'bad' | '' и подсказка */
 function dayGrade(iso, k, d, gc) {
-  gc = targetFor(iso) || gc;
+  gc = iso >= todayISO() ? goalsCalc() : (targetFor(iso) || gc);
   const v = num(d[k]);
   if (v == null) return { c: '', t: '' };
   const g = S.goals;
   if (k === 'kcal') {
     if (!gc.kcal) return { c: '', t: '' };
-    const target = trainedOn(iso) ? gc.kcalTrain : gc.kcalRest;
+    const target = gc.kcal;
     const r = v / target;
-    const t = `цель ${fmtInt(target)}${trainedOn(iso) ? ' (день с тренировкой)' : ''}`;
+    const t = `цель ${fmtInt(target)}`;
     if (r > 1.1) return { c: 'bad', t: `+${fmtInt(v - target)} к цели · ${t}` };
     if (r > 1.03) return { c: 'warn', t: `+${fmtInt(v - target)} к цели · ${t}` };
     if (r < 0.75) return { c: 'warn', t: `слишком мало · ${t}` };
@@ -1174,7 +1174,7 @@ TABS.diary = () => {
   const today = todayISO();
   const gc = goalsCalc();
   const a7 = avg7(today) ?? avg7(addDays(today, -1));
-  let h = miniHero('Вес, среднее за 7 дней', '', a7 != null ? `${fmt(a7, 1)}<small>кг</small>` : '—', gc.kcal ? `Цель на день: ${fmtInt(trainedOn(today) ? gc.kcalTrain : gc.kcalRest)} ккал · белок ${fmtInt(gc.protein)} г` : 'Заполни «Цели», чтобы видеть норму калорий', ['abs', 'obliques', 'chest'], 'front');
+  let h = miniHero('Вес, среднее за 7 дней', '', a7 != null ? `${fmt(a7, 1)}<small>кг</small>` : '—', gc.kcal ? `Цель: ${fmtInt(gc.kcal)} ккал в день · белок ${fmtInt(gc.protein)} г` : 'Заполни «Цели», чтобы видеть норму калорий', ['abs', 'obliques', 'chest'], 'front');
   const day = UI.diaryDate && UI.diaryDate <= today ? UI.diaryDate : today;
   const isToday = day === today;
   h += `<div class="card" id="day-card"><div class="row between" style="margin-bottom:12px;gap:8px">
@@ -1231,10 +1231,9 @@ function diaryChartsHTML(today) {
   if (k !== 'weight') {
     const tgt = (d) => { const t = targetFor(d) || {}; if (k === 'kcal') return t.kcal ?? gc.kcal; if (k === 'protein') return t.protein ?? gc.protein; if (k === 'sleep') return t.sleepGoal ?? (num(S.goals.sleepGoal) || 7); return t.stepsGoal ?? (num(S.goals.stepsGoal) || 8000); };
     const tp = days.map((d) => ({ x: X(d), y: tgt(d), label: fmtDate(d, true) })).filter((p) => p.y != null && isFinite(p.y));
-    if (tp.length) series.push({ name: k === 'kcal' ? 'норма (в среднем)' : 'цель', color: '#e8e8ec', points: tp, dashed: true, step: true, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
+    if (tp.length) series.push({ name: 'цель', color: '#e8e8ec', points: tp, dashed: true, step: true, fmt: (v) => (dec ? fmt(v, dec) : fmtInt(v)) + ' ' + unit });
     const inGoal = days.filter((d) => dayGrade(d, k, S.diary[d], gc).c === 'good').length;
     note = `В цели ${inGoal} из ${days.length} ${plural(days.length, 'дня', 'дней', 'дней')} · `;
-    if (k === 'kcal') note = `Норма — средняя за неделю; в дни тренировок можно больше, в остальные меньше (точки оцениваются по своему дню). ` + note;
   }
   h += lineChart({ title: DCHART.find((x) => x[0] === k)[1], series, xfmt, yfmt: (v) => (k === 'steps' || k === 'kcal' ? fmtInt(v) : fmt(v, dec)) });
   h += `<div class="small muted" style="margin-top:8px">${note}в среднем ${dec ? fmt(avg, dec) : fmtInt(avg)} ${unit} за ${days.length} ${plural(days.length, 'день', 'дня', 'дней')} с записями${k === 'weight' ? '' : '. Точки: зелёные — в цели, жёлтые — почти, красные — мимо'}.</div></div>`;
@@ -1353,7 +1352,6 @@ function goalsOutHTML() {
   if (o.bmr == null) return `<div class="empty small">Заполни рост, вес, возраст и % жира — здесь появятся калории и БЖУ.</div>${o.maintReal ? R('Поддержание по твоим данным', fmtInt(o.maintReal)) : ''}`;
   return [
     R('🔥 Цель по калориям, ккал', fmtInt(o.kcal), 'Поддержание по формулам с учётом дефицита', true),
-    R('&nbsp;&nbsp;в день с тренировкой', fmtInt(o.kcalTrain)), R('&nbsp;&nbsp;в день без тренировки', fmtInt(o.kcalRest)),
     R('💪 Белки, г', fmtInt(o.protein), '', true), R('🥑 Жиры, г', fmtInt(o.fatG), 'Не меньше 20% калорий', true), R('🍞 Углеводы, г', fmtInt(o.carbs), 'Всё, что осталось', true),
     R('Сухая масса, кг', fmt(o.lbm), 'Вес × (1 − % жира)'), R('Основной обмен, ккал', fmtInt(o.bmr), 'Кэтч — Макардл'),
     R('Основной обмен для сравнения', fmtInt(o.bmrMs), 'Миффлин — Сан Жеор'), R('Расход без тренировки', fmtInt(o.rest)), R('Расход с тренировкой', fmtInt(o.train), '0,07 ккал на 1 кг веса в минуту'),
@@ -1389,7 +1387,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.8';
+const APP_VERSION = '1.6.9';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2300,7 +2298,7 @@ function exportXlsx() {
       ['Сухая масса (всё, кроме жира), кг', o.lbm ?? ''], ['Основной обмен, ккал', o.bmr ?? ''], ['Основной обмен для сравнения, ккал', o.bmrMs ?? ''],
       ['Расход в день без тренировки, ккал', o.rest ?? ''], ['Расход в день с тренировкой, ккал', o.train ?? ''], ['Поддержание по формулам, ккал', o.maint ?? ''],
       ['Поддержание по твоим данным, ккал', o.maintReal ?? 'мало данных'], ['Поддержание по всей истории, ккал', o.maintAll ?? ''],
-      ['🔥 Цель по калориям, ккал в день', o.kcal ?? ''], ['   в день с тренировкой', o.kcalTrain ?? ''], ['   в день без тренировки', o.kcalRest ?? ''],
+      ['🔥 Цель по калориям, ккал в день', o.kcal ?? ''],
       ['💪 Белки, г', o.protein ?? ''], ['🥑 Жиры, г', o.fatG ?? ''], ['🍞 Углеводы, г', o.carbs ?? ''], ['Дефицит в день, ккал', o.deficit ?? ''],
       ['Жира уходит в месяц, кг', o.fatMonth ?? '—'], ['Нужно сбросить жира до цели, кг', o.toLose ?? ''], ['Месяцев до цели (примерно)', o.months ?? '—'],
       ['Рефид: углеводы в день загрузки, г', o.refeed ?? '']];
