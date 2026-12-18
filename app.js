@@ -346,9 +346,17 @@ function deltaChip(x) {
 }
 
 /* --- goals / diary math --- */
+/* вес для расчётов: среднее за 7 дней на последний день, когда вес записан в дневнике */
+function autoWeight() {
+  const last = Object.keys(S.diary).filter((d) => num(S.diary[d].weight) > 0 && d <= todayISO()).sort().pop();
+  if (!last) return null;
+  const v = avg7(last);
+  return v ? { v: r1(v), date: last } : null;
+}
 function goalsCalc() {
   const g = S.goals;
-  const w = num(g.weight), h = num(g.height), age = num(g.age), fat = num(g.fat);
+  const aw = g.weightAuto !== false ? autoWeight() : null;
+  const w = aw ? aw.v : num(g.weight), h = num(g.height), age = num(g.age), fat = num(g.fat);
   const o = {};
   if (w != null && fat != null) o.lbm = r1(w * (1 - fat / 100));
   if (o.lbm != null) o.bmr = Math.round(370 + 21.6 * o.lbm);
@@ -1342,7 +1350,13 @@ TABS.goals = () => {
   let h = miniHero('Моя цель', g.goalText ? g.goalText.split(/[:.]/)[0] : 'Цель', '', gc0.kcal ? `${fmtInt(gc0.kcal)} ккал в день · белок ${fmtInt(gc0.protein)} · жиры ${fmtInt(gc0.fatG)} · углеводы ${fmtInt(gc0.carbs)}` : 'Заполни данные ниже — посчитаю калории и БЖУ', ['abs', 'obliques', 'chest', 'deltF', 'quads'], 'front');
   h += `<div class="card"><div class="small muted">Моя цель</div><textarea class="inp" style="margin-top:6px" data-bind="goal" data-k="goalText" placeholder="Например: сушка, убрать жир, сохранить мышцы">${esc(g.goalText || '')}</textarea></div>
   <div class="section-title">Мои данные <span class="faint small" style="font-weight:500">— рыжие поля меняешь сам</span></div><div class="card tight">
-  ${GFIELDS.map(([k, l, hint]) => `<div class="field editable"><div><label>${esc(l)}</label>${hint ? `<div class="hint">${esc(hint)}</div>` : ''}${k === 'weight' && a7 != null ? `<div class="hint"><a href="#" data-act="weight-from-diary" data-v="${a7}">Взять из дневника: ${fmt(a7, 1)}</a></div>` : ''}</div><input class="inp" inputmode="decimal" value="${esc(inVal(g[k]))}" data-bind="goal" data-k="${k}" placeholder="—"></div>`).join('')}
+  ${GFIELDS.map(([k, l, hint]) => {
+    if (k === 'weight' && g.weightAuto !== false) {
+      const aw = autoWeight();
+      if (aw) return `<div class="field"><div><label>${esc(l)}</label><div class="hint">Сам берётся из дневника: среднее за 7 дней на ${esc(fmtDate(aw.date))}. <a href="#" data-act="weight-manual">Вписать вручную</a></div></div><div class="out" style="font-size:18px">${fmt(aw.v, 1)}</div></div>`;
+    }
+    return `<div class="field editable"><div><label>${esc(l)}</label>${hint ? `<div class="hint">${esc(hint)}</div>` : ''}${k === 'weight' ? `<div class="hint"><a href="#" data-act="weight-auto">Брать сам из дневника</a></div>` : ''}</div><input class="inp" inputmode="decimal" value="${esc(inVal(g[k]))}" data-bind="goal" data-k="${k}" placeholder="—"></div>`;
+  }).join('')}
   </div><div class="section-title">Расчёт</div><div class="card tight" id="goals-out">${goalsOutHTML()}</div>`;
   return { title: 'Цели', body: h };
 };
@@ -1387,7 +1401,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.6.9';
+const APP_VERSION = '1.7.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1788,7 +1802,8 @@ ACT['caliper-edit'] = async (d) => {
   }
   save(); render(true);
 };
-ACT['weight-from-diary'] = (d) => { S.goals.weight = r1(+d.v); save(); render(true); };
+ACT['weight-auto'] = () => { S.goals.weightAuto = true; save(); render(true); };
+ACT['weight-manual'] = () => { const aw = autoWeight(); S.goals.weightAuto = false; if (aw) S.goals.weight = aw.v; save(); render(true); };
 /* data */
 ACT['photo-set'] = () => { UI.photoFor = 'hero'; document.getElementById('file-photo').click(); };
 ACT['photo-del'] = async () => {
