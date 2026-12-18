@@ -16,7 +16,7 @@ const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(3
 const num = (v) => {
   if (v === null || v === undefined) return null;
   if (typeof v === 'number') return isFinite(v) ? v : null;
-  const s = String(v).replace(/\s/g, '').replace(',', '.');
+  const s = String(v).replace(/\s/g, '').replace(',', '.').replace(/[−–—]/g, '-');
   if (s === '') return null;
   const n = Number(s);
   return isFinite(n) ? n : null;
@@ -1339,7 +1339,7 @@ const GFIELDS = [
   ['height', 'Рост, см'], ['weight', 'Вес, кг', 'Среднее за неделю'], ['age', 'Возраст, лет'], ['fat', 'Процент жира, %'],
   ['act', 'Бытовая активность', '1,0–1,05 почти не хожу; 1,1 ≈ 8 тыс. шагов; 1,15–1,2 много хожу'], ['tef', 'Переваривание пищи', 'Обычно 1,1'],
   ['perWeek', 'Тренировок в неделю'], ['trainMin', 'Длительность тренировки, мин', 'Без разминки'],
-  ['kcalChange', 'Изменение калорий, %', 'Минус — дефицит, плюс — профицит'], ['proteinPerLbm', 'Белок, г на 1 кг сухой массы', '2,2–2,5 при силовых на дефиците'],
+  ['kcalChange', 'Изменение калорий, %', 'Дефицит — худеть, профицит — набирать. Сколько процентов от поддержания'], ['proteinPerLbm', 'Белок, г на 1 кг сухой массы', '2,2–2,5 при силовых на дефиците'],
   ['fatPerKg', 'Жиры, г на 1 кг веса', 'Не ниже 0,7–0,8'], ['targetFat', 'Желаемый процент жира, %'],
   ['sleepGoal', 'Сон, часов в сутки', 'Для подсветки в дневнике'], ['stepsGoal', 'Шагов в день', 'Для подсветки в дневнике'],
 ];
@@ -1354,6 +1354,12 @@ TABS.goals = () => {
     if (k === 'weight' && g.weightAuto !== false) {
       const aw = autoWeight();
       if (aw) return `<div class="field"><div><label>${esc(l)}</label><div class="hint">Сам берётся из дневника: среднее за 7 дней на ${esc(fmtDate(aw.date))}. <a href="#" data-act="weight-manual">Вписать вручную</a></div></div><div class="out" style="font-size:18px">${fmt(aw.v, 1)}</div></div>`;
+    }
+    if (k === 'kcalChange') {
+      const v = num(g[k]) || 0;
+      return `<div class="field editable" style="grid-template-columns:1fr"><div><label>${esc(l)}</label><div class="hint">${esc(hint || '')}</div></div>
+        <div class="row" style="gap:8px"><div class="seg kseg" style="margin:0;flex:1"><button class="${v < 0 ? 'on' : ''}" data-act="kcal-sign" data-v="-1">Дефицит</button><button class="${v === 0 ? 'on' : ''}" data-act="kcal-sign" data-v="0">0</button><button class="${v > 0 ? 'on' : ''}" data-act="kcal-sign" data-v="1">Профицит</button></div>
+        <input class="inp" style="width:84px;flex:none" inputmode="decimal" value="${v ? esc(inVal(Math.abs(v))) : ''}" data-bind="goal-abs" data-k="${k}" placeholder="%" ${v === 0 ? 'disabled' : ''}></div></div>`;
     }
     return `<div class="field editable"><div><label>${esc(l)}</label>${hint ? `<div class="hint">${esc(hint)}</div>` : ''}${k === 'weight' ? `<div class="hint"><a href="#" data-act="weight-auto">Брать сам из дневника</a></div>` : ''}</div><input class="inp" inputmode="decimal" value="${esc(inVal(g[k]))}" data-bind="goal" data-k="${k}" placeholder="—"></div>`;
   }).join('')}
@@ -1401,7 +1407,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1802,6 +1808,11 @@ ACT['caliper-edit'] = async (d) => {
   }
   save(); render(true);
 };
+ACT['kcal-sign'] = (d) => {
+  const sign = +d.v, cur = Math.abs(num(S.goals.kcalChange) || 0);
+  S.goals.kcalChange = sign === 0 ? 0 : sign * (cur || 10);
+  save(); render(true);
+};
 ACT['weight-auto'] = () => { S.goals.weightAuto = true; save(); render(true); };
 ACT['weight-manual'] = () => { const aw = autoWeight(); S.goals.weightAuto = false; if (aw) S.goals.weight = aw.v; save(); render(true); };
 /* data */
@@ -1884,6 +1895,12 @@ document.addEventListener('input', (e) => {
     }
     const sv = document.getElementById('saved-' + iso);
     if (sv) { sv.textContent = '✓ Сохранено'; sv.classList.add('flash'); clearTimeout(sv._t); sv._t = setTimeout(() => sv.classList.remove('flash'), 1200); }
+    saveSoon();
+  } else if (b === 'goal-abs') {
+    const v = Math.abs(num(el.value) || 0), sign = (num(S.goals.kcalChange) || 0) > 0 ? 1 : -1;
+    S.goals.kcalChange = v ? sign * v : 0;
+    const o = document.getElementById('goals-out');
+    if (o) o.innerHTML = goalsOutHTML();
     saveSoon();
   } else if (b === 'goal') {
     const k = el.dataset.k;

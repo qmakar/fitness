@@ -317,3 +317,5 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 .exnum.part { border-color: var(--accent); color: var(--accent); }
 .exnum.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .log-ex.done { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.seg.kseg button { font-size: 13px; padding: 9px 2px; }
+.seg.kseg button:nth-child(2) { flex: 0 0 34px; }
