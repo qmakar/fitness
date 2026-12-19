@@ -1076,6 +1076,7 @@ SCREENS.log = () => {
       <div class="prev">${last ? `Прошлый раз <span class="faint">(${esc(whenText(last.s))})</span>: <b>${esc(entryText(last.e))}</b>` : '<span class="faint">Раньше не делал</span>'}
       ${prev ? `<div class="small faint" style="margin-top:2px">До этого (${esc(whenText(prev.s))}): ${esc(entryText(prev.e))}</div>` : ''}</div>
       ${sug ? `<div class="sug">⬆ <b>Пора +${esc(inVal(sug.inc))} кг.</b> В прошлый раз во всех подходах ${sug.hi}+ повторов. Попробуй <b>${esc(inVal(sug.w))} кг × ${sug.lo}</b> и снова дорасти до ${sug.hi} — серым уже подставлено.</div>` : ''}
+      <div class="goal" id="goal-${i}">${goalLine(it, ex, ls)}</div>
       ${it.raw && !it.sets.some((s) => s.r !== '') ? `<div class="small faint" style="padding:8px 14px 0">Запись из таблицы: <b>${esc(it.raw)}</b></div>` : ''}
       <div class="sets">${it.sets.map((s, j) => {
         const ph = setPH(it, j, ls, sug);
@@ -1118,6 +1119,8 @@ function wprogHTML(d) {
 }
 function refreshProgress(i) {
   const d = S.draft; if (!d) return;
+  { const it = d.items[i], ex = it && EX(it.exId), g = document.getElementById('goal-' + i);
+    if (g && ex) { const es = d.editingSessionId ? (S.sessions.find((x) => x.id === d.editingSessionId) || {}).seq : null; const l = prevEntryFor(it.exId, es).last; g.innerHTML = goalLine(it, ex, l ? l.e.sets : []); } }
   const w = document.getElementById('wprog'); if (w) w.innerHTML = wprogHTML(d);
   const it = d.items[i], st = itemState(it), card = document.getElementById('it-' + i), nb = document.getElementById('num-' + i);
   if (card) { card.classList.remove('done', 'part'); if (st) card.classList.add(st); }
@@ -1146,6 +1149,18 @@ function progSug(ex, ls) {
   const base = Math.max(...sets.map((x) => x.w)); if (!(base > 0)) return null;
   const inc = base >= 40 ? 2.5 : base >= 15 ? 2 : 1;
   return { base, inc, w: Math.round((base + inc) * 10) / 10, lo: rg.lo, hi: rg.hi };
+}
+// цель двойной прогрессии: верх диапазона во всех подходах → потом +вес
+function goalLine(it, ex, ls) {
+  if (!ex || ex.mode === 'reps') return '';
+  const rg = parseRange(ex.reps); if (!rg || !rg.hi || rg.hi === rg.lo) return '';
+  const need = num(ex.sets) || it.sets.length;
+  const cur = itemSets(it, ex);
+  const top = cur.filter((x) => x.r >= rg.hi).length;
+  const base = Math.max(0, ...cur.map((x) => x.w || 0), ...(ls || []).map((x) => x.w || 0));
+  const inc = base >= 40 ? 2.5 : base >= 15 ? 2 : 1;
+  if (cur.length >= need && top >= need) return `<span class="ok">✓ Все подходы на ${rg.hi}+ — в следующий раз приложение предложит +${inVal(inc)} кг</span>`;
+  return `🎯 Цель: <b>${rg.hi}+</b> повторов во всех ${need} ${plural(need, 'подходе', 'подходах', 'подходах')}, потом +${inVal(inc)} кг · сейчас ${top} из ${need}`;
 }
 function setPH(it, j, ls, sug) {
   const ph = { ...(ls[j] || ls[ls.length - 1] || {}) };
@@ -1566,7 +1581,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2546,6 +2561,10 @@ function fixVideos(st) {
 if ((S.vfix1 || 0) < 4) { fixVideos(S); S.vfix1 = 4; save(); }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
+if (!S.tfix2) { // тренировка, начатая до обновления: добавить недостающие пустые подходы
+  if (S.draft && !S.draft.editingSessionId) for (const it of S.draft.items) { const ex = EX(it.exId), n = ex && num(ex.sets); if (n) while (it.sets.length < n) it.sets.push({ w: '', r: '' }); }
+  S.tfix2 = 1; save();
+}
 if (S.draft && !S.draft.pausedAt) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

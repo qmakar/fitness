@@ -332,3 +332,7 @@ select.inp { text-align: left; -webkit-appearance: none; appearance: none; }
 .fm b { color: var(--text); }
 .sug { margin: 10px 14px 0; padding: 10px 12px; border-radius: 12px; background: var(--good-soft); color: var(--text); font-size: 13.5px; line-height: 1.4; }
 .sug b { color: var(--good); }
+.goal { margin: 10px 14px 0; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.goal b { color: var(--accent); }
+.goal .ok { color: var(--good); font-weight: 700; }
+.goal:empty { display: none; }
