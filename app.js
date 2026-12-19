@@ -1028,7 +1028,7 @@ function itemSets(item, ex) {
 function fixTargets(st) {
   for (const ex of Object.values(st.exercises || {})) {
     const n = String(ex.name || '').toLowerCase(), r = String(ex.reps || '').replace(/\s/g, '').replace(/[–—]/g, '-');
-    if (/икр/.test(n) && r === '7-9') ex.reps = '12-20';
+    if (/икр/.test(n + ' ' + String(ex.muscle || '').toLowerCase()) && r === '7-9') ex.reps = '12-20';
     else if (/хаммер/.test(n) && r === '6-8') ex.reps = '8-12';
     else if (/жим гантел/.test(n) && /(под углом|наклон)/.test(n) && r === '8-10') ex.reps = '8-12';
     if (/бицепс(?! бедр)|трицепс/i.test(ex.muscle || '') && num(ex.sets) === 2) ex.sets = 3;
@@ -1631,7 +1631,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2624,6 +2624,20 @@ if ((S.vfix1 || 0) < 7) { fixVideos(S); S.vfix1 = 7; save(); }
 if (!S.ifix1) { // новая картинка для отведения руки с манжетой (раньше была закреплена старая)
   for (const ex of Object.values(S.exercises)) if (ex.img === 'Standing_Low-Pulley_Deltoid_Raise' && /манжет|в кроссовере с манжетой/i.test(ex.name || '')) ex.img = '';
   S.ifix1 = 1; save();
+}
+if (!S.cfix1) { // ролик для пресса → подъём ног в упоре на локтях (по просьбе)
+  const NM = 'Подъём ног в упоре на локтях (стул капитана)';
+  const isRoll = (e) => e && /раскатка ролика|ролик катать/i.test(e.name || '');
+  if (!Object.values(S.exercises).some((e) => e.name === NM)) for (const w of S.workouts) {
+    const k = w.exIds.findIndex((id) => isRoll(EX(id))); if (k < 0) continue;
+    const old = w.exIds[k], id = uid();
+    S.exercises[id] = { id, name: NM, muscle: 'Пресс', sets: 3, reps: '10-15', mode: 'reps', img: '', video: typeof yt === 'function' ? yt('подъём ног в упоре на локтях стул капитана техника') : '' };
+    w.exIds[k] = id;
+    if (!S.workouts.some((x) => x.exIds.includes(old)) && !S.pool.includes(old)) S.pool.push(old);
+    if (S.draft && S.draft.workoutId === w.id) S.draft.items.forEach((it, j) => { if (it.exId === old && !it.sets.some((x) => num(x.r) > 0)) S.draft.items[j] = { exId: id, sets: [{ w: '', r: '' }, { w: '', r: '' }, { w: '', r: '' }] }; });
+    break;
+  }
+  S.cfix1 = 1; save();
 }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
