@@ -1562,13 +1562,26 @@ SCREENS.settings = () => {
     <button class="btn block" data-act="export-json">💾 Сохранить резервную копию</button>
     <button class="btn block" data-act="import-json">Восстановить из копии</button></div></div>
   <div class="section-title">Опасная зона</div><div class="card"><button class="btn danger block" data-act="reset">Стереть все данные</button></div>
+  <div style="text-align:center;margin:10px 0 6px"><button class="btn sm" data-act="check-update">↻ Проверить обновление</button></div>
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 
 /* ================= actions ================= */
 const ACT = {};
+ACT['check-update'] = async () => {
+  if (!navigator.onLine) { toast('Нет интернета'); return; }
+  toast('Проверяю…'); save();
+  try {
+    const v = await fetch('app.js?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => (t.match(/APP_VERSION = '([^']+)'/) || [])[1]);
+    if (v && v === APP_VERSION) { toast('Уже последняя версия ' + v); return; }
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update().catch(() => {});
+    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); }
+    location.reload();
+  } catch (e) { toast('Не получилось, попробуй позже'); }
+};
 ACT['day-edit'] = (d) => { UI.diaryDate = d.d; render(true); const c = document.getElementById('day-card'); if (c) window.scrollTo({ top: c.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' }); };
 ACT.dday = (d) => { const t = todayISO(); let x = addDays(UI.diaryDate && UI.diaryDate <= t ? UI.diaryDate : t, +d.n); if (x > t) x = t; UI.diaryDate = x; render(true); };
 ACT.dchart = (d) => { UI.dChart = d.v; render(true); };
