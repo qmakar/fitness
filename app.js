@@ -293,8 +293,11 @@ const volume = (sets) => (sets || []).reduce((a, s) => a + (s.w > 0 && s.r > 0 ?
 function metricOf(ex, sets) {
   if (!sets || !sets.length) return null;
   if (ex && ex.mode === 'reps') { const t = totalReps(sets); return t || null; }
-  const m = e1rm(sets);
-  return m ? r1(m) : null;
+  // объём: сумма «вес × повторы» по всем подходам — +1 повтор в любом подходе уже прогресс
+  const v = volume(sets);
+  if (v) return r1(v);
+  const t = totalReps(sets);
+  return t || null;
 }
 const metricUnit = (ex) => (ex && ex.mode === 'reps' ? 'повт.' : 'кг');
 function bestSet(ex, sets) {
@@ -1020,7 +1023,7 @@ function deltaLine(it, ex, last) {
   const pm = last ? metricOf(ex, last.e.sets) : null;
   const u = metricUnit(ex);
   if (m == null) return '';
-  const label = ex.mode === 'reps' ? 'Всего повторов' : 'Сила (оценка 1ПМ)';
+  const label = ex.mode === 'reps' ? 'Всего повторов' : 'Объём (вес × повторы)';
   if (pm == null) return `<span class="muted">${label}: <b>${fmt(m)}</b> ${u}</span>`;
   return `<span class="muted">${label}: ${fmt(pm)} → <b>${fmt(m)}</b> ${u}</span> ${deltaChip(m / pm - 1)}`;
 }
@@ -1062,7 +1065,7 @@ TABS.progress = () => {
     const prog = S.workouts.flatMap((w) => w.exIds).map((id) => ({ ex: EX(id), st: exStats(id) })).filter((x) => x.ex && x.st.series.length > 1);
     const grow = prog.filter((x) => x.st.toPrev > 0.0005);
     const keys = [...new Set(grow.flatMap((x) => exKeys(x.ex)))];
-    h = miniHero('К прошлой тренировке', '', `${grow.length}<small>из ${prog.length}</small>`, `${plural(grow.length, 'упражнение стало сильнее', 'упражнения стали сильнее', 'упражнений стали сильнее')}, чем в прошлый раз. Рыжим — где рост.`, keys.length ? keys : ['chest'], 'both') + `<p class="small muted" style="margin:4px 4px 0">% — изменение силы к прошлой тренировке. Стрелки — последние 5 изменений. Сила = вес × (1 + повторы / 30) в лучшем подходе.</p>` + h;
+    h = miniHero('К прошлой тренировке', '', `${grow.length}<small>из ${prog.length}</small>`, `${plural(grow.length, 'упражнение прибавило', 'упражнения прибавили', 'упражнений прибавили')} по сравнению с прошлым разом. Рыжим — где рост.`, keys.length ? keys : ['chest'], 'both') + `<p class="small muted" style="margin:4px 4px 0">% — насколько больше подняли, чем в прошлый раз: вес × повторы во всех подходах. Плюс один повтор в любом подходе — уже прогресс. Стрелки — последние 5 изменений.</p>` + h;
   }
   if (!any) h += `<div class="empty"><div class="e">📈</div>Здесь появится прогресс по каждому упражнению после первых тренировок.</div>`;
 
@@ -1095,7 +1098,7 @@ SCREENS.exercise = (scr) => {
     <div class="stat"><div class="l">К прошлому</div><div class="v ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : ''}">${pctV(st.toPrev)}</div><div class="s faint">с начала ${pctV(st.fromStart)}</div></div></div><div class="spacer"></div>`;
   if (st.series.length) {
     const pts = st.series.map((x, i) => ({ x: i + 1, y: x.m, label: whenText(x.s) + ' · ' + entryText(x.e) }));
-    h += `<div class="card"><div class="small muted" style="margin-bottom:8px">${ex.mode === 'reps' ? 'Повторы за тренировку' : 'Сила (оценка 1ПМ), кг'} · лучший: ${esc(bestSet(ex, st.best.e.sets))}</div>
+    h += `<div class="card"><div class="small muted" style="margin-bottom:8px">${ex.mode === 'reps' ? 'Повторы за тренировку' : 'Объём за тренировку, кг (вес × повторы)'} · лучший: ${esc(bestSet(ex, st.best.e.sets))}</div>
       ${lineChart({ title: 'Прогресс', series: [{ name: ex.mode === 'reps' ? 'повторы' : 'кг', color: accentColor(), points: pts, dots: true }], xfmt: (x) => (st.series[x - 1] ? whenText(st.series[x - 1].s) : ''), yfmt: (v) => fmt(v, 0) })}</div>`;
   }
   const h2 = historyOf(scr.id).slice().reverse();
@@ -1409,7 +1412,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.8.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2281,7 +2284,7 @@ function exportXlsx() {
     XLSX.utils.book_append_sheet(wb, wsJ, 'Журнал');
 
     // Прогресс
-    const P = [['Тренировка', 'Упражнение', 'Занятий', 'Первая запись', 'Последняя запись', 'Лучший подход', 'Сила: старт', 'Сила: сейчас', 'С начала, %', 'К прошлому разу, %', 'Статус']];
+    const P = [['Тренировка', 'Упражнение', 'Занятий', 'Первая запись', 'Последняя запись', 'Лучший подход', 'Объём: старт, кг', 'Объём: сейчас, кг', 'С начала, %', 'К прошлому разу, %', 'Статус']];
     const groups = S.workouts.map((w) => [w.name, w.exIds]).concat([['Запас', poolIds]]);
     for (const [gname, ids] of groups) for (const id of ids) {
       const ex = EX(id); if (!ex) continue;
