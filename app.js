@@ -1595,7 +1595,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.9';
+const APP_VERSION = '1.10.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2584,6 +2584,10 @@ function fixVideos(st) {
 }
 /* ================= boot ================= */
 if ((S.vfix1 || 0) < 7) { fixVideos(S); S.vfix1 = 7; save(); }
+if (!S.ifix1) { // новая картинка для отведения руки с манжетой (раньше была закреплена старая)
+  for (const ex of Object.values(S.exercises)) if (ex.img === 'Standing_Low-Pulley_Deltoid_Raise' && /манжет|в кроссовере с манжетой/i.test(ex.name || '')) ex.img = '';
+  S.ifix1 = 1; save();
+}
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
 function barDefault(ex) { return ex.mode !== 'reps' && ex.bar == null && /штанг/i.test(ex.name || '') && !/смит/i.test(ex.name || ''); }
