@@ -299,6 +299,34 @@ function metricOf(ex, sets) {
   const t = totalReps(sets);
   return t || null;
 }
+/* Сравнение с прошлым разом, как в таблице: что изменилось словами + сила (лучший подход) и объём (все подходы) */
+function cmpSets(ex, prev, cur) {
+  if (!prev || !prev.length || !cur || !cur.length) return null;
+  const reps = ex && ex.mode === 'reps';
+  const maxW = (ss) => Math.max(0, ...ss.map((x) => x.w || 0));
+  const dW = r2(maxW(cur) - maxW(prev)), dR = totalReps(cur) - totalReps(prev), dS = cur.length - prev.length;
+  const sg = (n) => (n > 0 ? '+' : '−');
+  const parts = [];
+  if (!reps && dW) parts.push(`${sg(dW)}${fmt(Math.abs(dW), 2)} кг`);
+  if (dS) parts.push(`${sg(dS)}${Math.abs(dS)} ${plural(Math.abs(dS), 'подход', 'подхода', 'подходов')}`);
+  if (dR) parts.push(`${sg(dR)}${Math.abs(dR)} ${plural(Math.abs(dR), 'повтор', 'повтора', 'повторов')}`);
+  const vol = reps ? (totalReps(prev) ? totalReps(cur) / totalReps(prev) - 1 : null) : (volume(prev) ? volume(cur) / volume(prev) - 1 : null);
+  const str = reps ? null : (e1rm(prev) ? e1rm(cur) / e1rm(prev) - 1 : null);
+  const sgn = (x) => (x == null || Math.abs(x) <= 0.0005 ? 0 : x > 0 ? 1 : -1);
+  const sv = sgn(vol), ss = sgn(str);
+  const mixed = sv && ss && sv !== ss; // например, вес больше, а повторов меньше
+  const dir = mixed ? 0 : sv || ss;
+  return { txt: parts.join(', ') || 'как в прошлый раз', dir, vol, str, mixed };
+}
+function cmpChip(c) {
+  if (!c) return '';
+  return `<span class="chip ${c.dir > 0 ? 'good' : c.dir < 0 ? 'bad' : ''}">${c.mixed ? '↕' : c.dir > 0 ? '▲' : c.dir < 0 ? '▼' : '='} ${esc(c.txt)}</span>`;
+}
+const pctTxt = (x) => (x == null ? '—' : (x > 0.0005 ? '+' : x < -0.0005 ? '−' : '') + fmt(Math.abs(x * 100), 1) + '%');
+function cmpDetail(c) {
+  if (!c) return '';
+  return c.str == null ? `повторов всего ${pctTxt(c.vol)}` : `сила (лучший подход) ${pctTxt(c.str)} · объём (все подходы) ${pctTxt(c.vol)}`;
+}
 const metricUnit = (ex) => (ex && ex.mode === 'reps' ? 'повт.' : 'кг');
 function bestSet(ex, sets) {
   if (!sets || !sets.length) return '';
@@ -900,7 +928,7 @@ SCREENS.workout = (scr) => {
       <div class="thumb" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}>${bodySVG(exKeys(ex), 'auto', '', true)}</div>
       <div class="grow" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}><div class="row" style="gap:8px;flex-wrap:wrap"><span class="t">${esc(ex.name)}</span>${i === 0 ? '<span class="chip main">главное</span>' : ''}</div>
         <div class="s">${ex.sets ? ex.sets + ' ' + plural(ex.sets, 'подход', 'подхода', 'подходов') + ' × ' : ''}${esc(ex.reps || '')}</div>
-        ${edit ? '' : `<div class="r2">${st.last ? `Последний: <b>${esc(entryText(st.last.e))}</b>` : 'Ещё не делал'}${d != null ? ` <span class="${d > 0.0005 ? 'up' : d < -0.0005 ? 'down' : 'faint'}">${d > 0.0005 ? '▲' : d < -0.0005 ? '▼' : '='} ${fmt(Math.abs(d * 100), 1)}%</span>` : ''}</div>`}</div>
+        ${edit ? '' : `<div class="r2">${st.last ? `Последний: <b>${esc(entryText(st.last.e))}</b>` : 'Ещё не делал'}</div>${st.series.length > 1 ? `<div style="margin-top:5px">${cmpChip(cmpSets(ex, st.series[st.series.length - 2].e.sets, st.series[st.series.length - 1].e.sets))}</div>` : ''}`}</div>
       ${edit ? `<div class="row" style="gap:2px"><button class="icon-btn boxed" data-act="ex-up" data-w="${w.id}" data-i="${i}">↑</button><button class="icon-btn boxed" data-act="ex-down" data-w="${w.id}" data-i="${i}">↓</button><button class="icon-btn boxed" data-act="ex-edit" data-w="${w.id}" data-id="${id}">✎</button></div>`
         : `<button class="check ${off ? '' : 'on'}" data-act="toggle-skip" data-w="${w.id}" data-id="${id}" aria-label="Делать сегодня">✓</button>`}
     </div>`;
@@ -1023,9 +1051,9 @@ function deltaLine(it, ex, last) {
   const pm = last ? metricOf(ex, last.e.sets) : null;
   const u = metricUnit(ex);
   if (m == null) return '';
-  const label = ex.mode === 'reps' ? 'Всего повторов' : 'Объём (вес × повторы)';
-  if (pm == null) return `<span class="muted">${label}: <b>${fmt(m)}</b> ${u}</span>`;
-  return `<span class="muted">${label}: ${fmt(pm)} → <b>${fmt(m)}</b> ${u}</span> ${deltaChip(m / pm - 1)}`;
+  if (pm == null || !last || !last.e.sets.length) return `<span class="muted">${ex.mode === 'reps' ? 'Всего повторов' : 'Объём'}: <b>${fmt(m)}</b> ${u}</span>`;
+  const c = cmpSets(ex, last.e.sets, sets);
+  return `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="muted">К прошлому разу:</span>${cmpChip(c)}</div><div class="tiny faint" style="margin-top:4px">${cmpDetail(c)}</div>`;
 }
 setInterval(() => { const t = document.getElementById('timer'); if (t && S.draft) t.textContent = elapsed(S.draft); }, 20000);
 
@@ -1055,9 +1083,11 @@ TABS.progress = () => {
     any = true;
     h += `<div class="section-title">${esc(g.name)}</div><div class="card tight">`;
     for (const { id, ex, st } of rows) {
-      h += `<div class="li" data-act="open-ex" data-id="${id}"><div class="grow"><div class="t ellipsis">${esc(ex.name)}</div>
-        <div class="s">${st.count} ${plural(st.count, 'занятие', 'занятия', 'занятий')} · <span class="mono">${esc(entryText(st.last.e))}</span></div></div>
-        <div class="r"><div>${st.toPrev != null ? deltaChip(st.toPrev) : '<span class="tiny faint">' + esc(st.status) + '</span>'}</div><div class="trend" style="margin-top:4px">${trendHTML(st.trend)}</div></div></div>`;
+      const pc = st.series.length > 1 ? cmpSets(ex, st.series[st.series.length - 2].e.sets, st.series[st.series.length - 1].e.sets) : null;
+      h += `<div class="li" data-act="open-ex" data-id="${id}" style="align-items:flex-start"><div class="grow"><div class="t ellipsis">${esc(ex.name)}</div>
+        <div class="s">${st.count} ${plural(st.count, 'занятие', 'занятия', 'занятий')} · <span class="mono">${esc(entryText(st.last.e))}</span></div>
+        ${pc ? `<div style="margin-top:6px">${cmpChip(pc)}</div>` : ''}</div>
+        <div class="r" style="flex:none"><div class="trend">${trendHTML(st.trend)}</div><div class="tiny faint" style="margin-top:4px;white-space:nowrap">${st.series.length > 1 ? (ex.mode === 'reps' ? 'повт. ' : 'объём ') + pctTxt(st.toPrev) : esc(st.status)}</div></div></div>`;
     }
     h += `</div>`;
   }
@@ -1065,7 +1095,7 @@ TABS.progress = () => {
     const prog = S.workouts.flatMap((w) => w.exIds).map((id) => ({ ex: EX(id), st: exStats(id) })).filter((x) => x.ex && x.st.series.length > 1);
     const grow = prog.filter((x) => x.st.toPrev > 0.0005);
     const keys = [...new Set(grow.flatMap((x) => exKeys(x.ex)))];
-    h = miniHero('К прошлой тренировке', '', `${grow.length}<small>из ${prog.length}</small>`, `${plural(grow.length, 'упражнение прибавило', 'упражнения прибавили', 'упражнений прибавили')} по сравнению с прошлым разом. Рыжим — где рост.`, keys.length ? keys : ['chest'], 'both') + `<p class="small muted" style="margin:4px 4px 0">% — насколько больше подняли, чем в прошлый раз: вес × повторы во всех подходах. Плюс один повтор в любом подходе — уже прогресс. Стрелки — последние 5 изменений.</p>` + h;
+    h = miniHero('К прошлой тренировке', '', `${grow.length}<small>из ${prog.length}</small>`, `${plural(grow.length, 'упражнение прибавило', 'упражнения прибавили', 'упражнений прибавили')} по сравнению с прошлым разом. Рыжим — где рост.`, keys.length ? keys : ['chest'], 'both') + `<p class="small muted" style="margin:4px 4px 0">Под каждым упражнением — что изменилось к прошлому разу: вес, подходы, повторы во всех подходах. Справа — изменение объёма (вес × повторы, все подходы) и стрелки последних 5 тренировок. Сила по лучшему подходу — на странице упражнения.</p>` + h;
   }
   if (!any) h += `<div class="empty"><div class="e">📈</div>Здесь появится прогресс по каждому упражнению после первых тренировок.</div>`;
 
@@ -1093,9 +1123,12 @@ SCREENS.exercise = (scr) => {
   <div class="btn-row" style="margin-top:14px">${ex.video ? `<a class="btn sm" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Видео техники</a>` : ''}<button class="btn sm" data-act="ex-edit" data-id="${ex.id}">✎ Изменить</button></div></div>`;
   const prevM = st.series.length > 1 ? st.series[st.series.length - 2].m : null;
   const pctV = (x) => (x != null ? (x > 0.0005 ? '▲' : x < -0.0005 ? '▼' : '') + fmt(Math.abs(x * 100), 1) + '%' : '—');
-  h += `<div class="stat-row"><div class="stat"><div class="l">Прошлый раз</div><div class="v">${fmt(prevM)}</div><div class="s faint">${u}</div></div>
-    <div class="stat"><div class="l">Сейчас</div><div class="v">${fmt(st.now)}</div><div class="s faint">${u}</div></div>
-    <div class="stat"><div class="l">К прошлому</div><div class="v ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : ''}">${pctV(st.toPrev)}</div><div class="s faint">с начала ${pctV(st.fromStart)}</div></div></div><div class="spacer"></div>`;
+  const sl = st.series, cc = sl.length > 1 ? cmpSets(ex, sl[sl.length - 2].e.sets, sl[sl.length - 1].e.sets) : null;
+  const strNow = sl.length ? e1rm(sl[sl.length - 1].e.sets) : 0, strPrev = sl.length > 1 ? e1rm(sl[sl.length - 2].e.sets) : 0;
+  if (cc) h += `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="muted">К прошлому разу:</span>${cmpChip(cc)}</div>
+    <div class="small muted" style="margin-top:8px">${esc(entryText(sl[sl.length - 2].e))} → <b style="color:var(--text)">${esc(entryText(sl[sl.length - 1].e))}</b></div></div>`;
+  h += `<div class="stat-row" style="grid-template-columns:1fr 1fr">${ex.mode === 'reps' ? '' : `<div class="stat"><div class="l">Сила (лучший подход)</div><div class="v">${fmt(strNow, 1)}</div><div class="s ${cc && cc.str > 0.0005 ? 'up' : cc && cc.str < -0.0005 ? 'down' : 'faint'}">${cc ? pctTxt(cc.str) + ' к прошлому' : 'кг'}</div></div>`}
+    <div class="stat"><div class="l">${ex.mode === 'reps' ? 'Повторов за тренировку' : 'Объём (все подходы)'}</div><div class="v">${fmt(st.now, 0)}</div><div class="s ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : 'faint'}">${st.toPrev != null ? pctTxt(st.toPrev) + ' к прошлому' : u} · с начала ${pctV(st.fromStart)}</div></div></div>`;
   if (st.series.length) {
     const pts = st.series.map((x, i) => ({ x: i + 1, y: x.m, label: whenText(x.s) + ' · ' + entryText(x.e) }));
     h += `<div class="card"><div class="small muted" style="margin-bottom:8px">${ex.mode === 'reps' ? 'Повторы за тренировку' : 'Объём за тренировку, кг (вес × повторы)'} · лучший: ${esc(bestSet(ex, st.best.e.sets))}</div>
@@ -1412,7 +1445,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.2';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1637,7 +1670,8 @@ ACT.finish = async () => {
     const p = prior[prior.length - 1];
     const m = metricOf(ex, e.sets), pm = p ? metricOf(ex, p.e.sets) : null;
     const ch = m != null && pm ? m / pm - 1 : null;
-    return { name: ex.name, txt: entryText(e), ch };
+    const c = p ? cmpSets(ex, p.e.sets, e.sets) : null;
+    return { name: ex.name, txt: entryText(e), ch: c ? (c.dir > 0 ? 1 : c.dir < 0 ? -1 : 0) : ch, c };
   });
   const up = lines.filter((l) => l.ch > 0.0005).length, down = lines.filter((l) => l.ch < -0.0005).length;
   UI.stack = [];
@@ -1646,7 +1680,7 @@ ACT.finish = async () => {
   const back = document.createElement('div');
   back.className = 'modal-back';
   back.innerHTML = `<div class="modal"><h2>💪 Тренировка сохранена</h2><p>${esc(workoutName(session.workoutId))} · ${esc(fmtDate(session.date, true))}${session.duration ? ' · ' + session.duration + ' мин' : ''}<br>Прогресс: ▲ ${up} · ▼ ${down} · = ${lines.length - up - down}</p>
-    <div class="card tight">${lines.map((l) => `<div class="li"><div class="grow"><div class="t small">${esc(l.name)}</div><div class="s mono">${esc(l.txt)}</div></div><div class="r">${l.ch != null ? deltaChip(l.ch) : '<span class="tiny faint">новое</span>'}</div></div>`).join('')}</div>
+    <div class="card tight">${lines.map((l) => `<div class="li"><div class="grow"><div class="t small">${esc(l.name)}</div><div class="s mono">${esc(l.txt)}</div></div><div class="r">${l.c ? cmpChip(l.c) : l.ch != null ? deltaChip(l.ch) : '<span class="tiny faint">новое</span>'}</div></div>`).join('')}</div>
     <div class="btns"><button class="btn primary block" data-close>Отлично</button><button class="btn block" data-resume>Ой, ещё не всё — открыть и дописать</button></div></div>`;
   back.addEventListener('click', (e) => {
     if (e.target.closest('[data-resume]')) { back.remove(); ACT['edit-session']({ id: session.id, resume: '1' }); return; }
