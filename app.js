@@ -300,6 +300,8 @@ function metricOf(ex, sets) {
   return t || null;
 }
 /* Сравнение с прошлым разом, как в таблице: что изменилось словами + сила (лучший подход) и объём (все подходы) */
+/* Эпли по всем подходам: сумма вес × (1 + повторы ÷ 30) по каждому подходу */
+const epleyAll = (ss) => (ss || []).reduce((a, x) => a + (x.w > 0 && x.r > 0 ? x.w * (1 + x.r / 30) : 0), 0);
 function cmpSets(ex, prev, cur) {
   if (!prev || !prev.length || !cur || !cur.length) return null;
   const reps = ex && ex.mode === 'reps';
@@ -311,12 +313,13 @@ function cmpSets(ex, prev, cur) {
   if (dS) parts.push(`${sg(dS)}${Math.abs(dS)} ${plural(Math.abs(dS), 'подход', 'подхода', 'подходов')}`);
   if (dR) parts.push(`${sg(dR)}${Math.abs(dR)} ${plural(Math.abs(dR), 'повтор', 'повтора', 'повторов')}`);
   const vol = reps ? (totalReps(prev) ? totalReps(cur) / totalReps(prev) - 1 : null) : (volume(prev) ? volume(cur) / volume(prev) - 1 : null);
-  const str = reps ? null : (e1rm(prev) ? e1rm(cur) / e1rm(prev) - 1 : null);
+  const str = reps ? null : (epleyAll(prev) ? epleyAll(cur) / epleyAll(prev) - 1 : null);
+  const best = reps ? null : (e1rm(prev) ? e1rm(cur) / e1rm(prev) - 1 : null);
   const sgn = (x) => (x == null || Math.abs(x) <= 0.0005 ? 0 : x > 0 ? 1 : -1);
   const sv = sgn(vol), ss = sgn(str);
   const mixed = sv && ss && sv !== ss; // например, вес больше, а повторов меньше
   const dir = mixed ? 0 : sv || ss;
-  return { txt: parts.join(', ') || 'как в прошлый раз', dir, vol, str, mixed };
+  return { txt: parts.join(', ') || 'как в прошлый раз', dir, vol, str, best, mixed };
 }
 function cmpChip(c) {
   if (!c) return '';
@@ -325,7 +328,7 @@ function cmpChip(c) {
 const pctTxt = (x) => (x == null ? '—' : (x > 0.0005 ? '+' : x < -0.0005 ? '−' : '') + fmt(Math.abs(x * 100), 1) + '%');
 function cmpDetail(c) {
   if (!c) return '';
-  return c.str == null ? `повторов всего ${pctTxt(c.vol)}` : `сила (лучший подход) ${pctTxt(c.str)} · объём (все подходы) ${pctTxt(c.vol)}`;
+  return c.str == null ? `повторов всего ${pctTxt(c.vol)}` : `сила по всем подходам ${pctTxt(c.str)} · лучший подход ${pctTxt(c.best)} · объём ${pctTxt(c.vol)}`;
 }
 /* Большой процент + словами + формулы на твоих цифрах */
 const nf = (n) => fmt(n, n % 1 ? 1 : 0);
@@ -345,10 +348,19 @@ function formulaHTML(ex, prev, cur) {
     h += `<div class="fblk"><div class="fh">Объём — всё, что поднял за упражнение</div><div class="fsub">Σ вес × повторы по всем подходам</div>
       <div class="fm">было: ${setsExpr(prev, 'vol')} = <b>${fmtInt(a)} кг</b></div><div class="fm">стало: ${setsExpr(cur, 'vol')} = <b>${fmtInt(b)} кг</b></div>
       <div class="fm">${fmtInt(b)} ÷ ${fmtInt(a)} − 1 = <b>${pctTxt(a ? b / a - 1 : null)}</b></div></div>`;
+    const ea0 = epleyAll(prev), eb0 = epleyAll(cur);
+    if (ea0 && eb0) {
+      const ex2 = (ss) => ss.filter((x) => x.w > 0 && x.r > 0).map((x) => `${nf(x.w)}×(1+${x.r}÷30)`).join(' + ');
+      const each = (ss) => ss.filter((x) => x.w > 0 && x.r > 0).map((x) => fmt(x.w * (1 + x.r / 30), 1)).join(' + ');
+      h += `<div class="fblk"><div class="fh">Сила по всем подходам — Эпли для каждого подхода</div><div class="fsub">Σ вес × (1 + повторы ÷ 30): считается каждый подход, лишний подход и повтор в любом подходе — тоже прогресс</div>
+        <div class="fm">было: ${ex2(prev)}</div><div class="fm">&nbsp;&nbsp;= ${each(prev)} = <b>${fmt(ea0, 1)}</b></div>
+        <div class="fm">стало: ${ex2(cur)}</div><div class="fm">&nbsp;&nbsp;= ${each(cur)} = <b>${fmt(eb0, 1)}</b></div>
+        <div class="fm">${fmt(eb0, 1)} ÷ ${fmt(ea0, 1)} − 1 = <b>${pctTxt(eb0 / ea0 - 1)}</b></div></div>`;
+    }
     const pa = bestOf(prev), pb = bestOf(cur);
     if (pa && pb) {
       const ea = pa.w * (1 + pa.r / 30), eb = pb.w * (1 + pb.r / 30);
-      h += `<div class="fblk"><div class="fh">Сила — оценка максимума на 1 раз</div><div class="fsub">по лучшему подходу: вес × (1 + повторы ÷ 30), формула Эпли</div>
+      h += `<div class="fblk"><div class="fh">Сила по лучшему подходу — оценка максимума на 1 раз</div><div class="fsub">по лучшему подходу: вес × (1 + повторы ÷ 30), формула Эпли</div>
         <div class="fm">было: ${nf(pa.w)} × (1 + ${pa.r} ÷ 30) = <b>${fmt(ea, 1)} кг</b></div><div class="fm">стало: ${nf(pb.w)} × (1 + ${pb.r} ÷ 30) = <b>${fmt(eb, 1)} кг</b></div>
         <div class="fm">${fmt(eb, 1)} ÷ ${fmt(ea, 1)} − 1 = <b>${pctTxt(eb / ea - 1)}</b></div>
         <div class="fsub">+1 повтор в лучшем подходе ≈ +2,5–3% силы; +2,5 кг к весу ≈ столько же, сколько ~1–2 повтора</div></div>`;
@@ -1189,11 +1201,12 @@ SCREENS.exercise = (scr) => {
   const prevM = st.series.length > 1 ? st.series[st.series.length - 2].m : null;
   const pctV = (x) => (x != null ? (x > 0.0005 ? '▲' : x < -0.0005 ? '▼' : '') + fmt(Math.abs(x * 100), 1) + '%' : '—');
   const sl = st.series, cc = sl.length > 1 ? cmpSets(ex, sl[sl.length - 2].e.sets, sl[sl.length - 1].e.sets) : null;
-  const strNow = sl.length ? e1rm(sl[sl.length - 1].e.sets) : 0, strPrev = sl.length > 1 ? e1rm(sl[sl.length - 2].e.sets) : 0;
+  const lastS = sl.length ? sl[sl.length - 1].e.sets.filter((x) => x.w > 0 && x.r > 0) : [];
+  const strNow = lastS.length ? epleyAll(lastS) / lastS.length : 0;
   if (cc) h += `<div class="card"><div class="eyebrow">К прошлому разу</div><div class="row" style="gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">${bigPct(ex, cc)}<div class="grow">${cmpChip(cc)}</div></div>
     <div class="small muted" style="margin-top:10px">${esc(entryText(sl[sl.length - 2].e))} → <b style="color:var(--text)">${esc(entryText(sl[sl.length - 1].e))}</b></div>
     ${formulaHTML(ex, sl[sl.length - 2].e.sets, sl[sl.length - 1].e.sets)}</div>`;
-  h += `<div class="stat-row" style="grid-template-columns:1fr 1fr">${ex.mode === 'reps' ? '' : `<div class="stat"><div class="l">Сила (лучший подход)</div><div class="v">${fmt(strNow, 1)}</div><div class="s ${cc && cc.str > 0.0005 ? 'up' : cc && cc.str < -0.0005 ? 'down' : 'faint'}">${cc ? pctTxt(cc.str) + ' к прошлому' : 'кг'}</div></div>`}
+  h += `<div class="stat-row" style="grid-template-columns:1fr 1fr">${ex.mode === 'reps' ? '' : `<div class="stat"><div class="l">Сила по всем подходам</div><div class="v">${fmt(strNow, 1)}</div><div class="s ${cc && cc.str > 0.0005 ? 'up' : cc && cc.str < -0.0005 ? 'down' : 'faint'}">${cc ? pctTxt(cc.str) + ' к прошлому' : ''} · в среднем на подход, кг</div></div>`}
     <div class="stat"><div class="l">${ex.mode === 'reps' ? 'Повторов за тренировку' : 'Объём (все подходы)'}</div><div class="v">${fmt(st.now, 0)}</div><div class="s ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : 'faint'}">${st.toPrev != null ? pctTxt(st.toPrev) + ' к прошлому' : u}</div></div></div>`;
   if (st.series.length) {
     const pts = st.series.map((x, i) => ({ x: i + 1, y: x.m, label: whenText(x.s) + ' · ' + entryText(x.e) }));
@@ -1511,7 +1524,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.8.5';
+const APP_VERSION = '1.8.6';
 
 /* ================= actions ================= */
 const ACT = {};
