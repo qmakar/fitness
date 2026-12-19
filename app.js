@@ -1015,7 +1015,7 @@ function itemSets(item, ex) {
   }
   item.sets.forEach((s, j) => {
     const r = num(s.r);
-    const ww = num(s.w);
+    const ww0 = num(s.w), ww = ww0 != null && ex.mode !== 'reps' ? ww0 + barOf(ex) : ww0;
     if (ww != null) w = ww;
     let use = ex.mode === 'reps' ? (ww != null ? ww : null) : w;
     if (use == null && ex.mode !== 'reps') { const sg = progSug(ex, ls); if (sg) use = sg.w; else { const p = ls[j] || ls[ls.length - 1]; if (p && p.w != null) use = p.w; } }
@@ -1073,7 +1073,7 @@ SCREENS.log = () => {
     h += `<div class="log-ex ${st0}" id="it-${i}"><div class="head"><div class="row"><span class="exnum ${st0}" id="num-${i}" style="${numStyle(it)}">${st0 === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
       <div class="small muted">${esc([(ex.sets ? ex.sets + ' × ' : '') + (ex.reps || ''), ex.muscle].filter(Boolean).join(' · '))}${ex.video ? ` · <a href="${esc(ex.video)}" target="_blank" rel="noopener">▶ видео</a>` : ''}</div></div>
       <button class="icon-btn boxed" data-act="item-menu" data-i="${i}">⋯</button></div>${picsHTML(ex, 'sm')}</div>
-      <div class="prev">${last ? `Прошлый раз <span class="faint">(${esc(whenText(last.s))})</span>: <b>${esc(entryText(last.e))}</b>` : '<span class="faint">Раньше не делал</span>'}
+      <div class="prev">${last ? `Прошлый раз <span class="faint">(${esc(whenText(last.s))})</span>: <b>${esc(entryText(last.e))}</b>${barOf(ex) ? ' <span class="faint small">— общий вес с грифом</span>' : ''}` : '<span class="faint">Раньше не делал</span>'}
       ${prev ? `<div class="small faint" style="margin-top:2px">До этого (${esc(whenText(prev.s))}): ${esc(entryText(prev.e))}</div>` : ''}</div>
       ${sug ? `<div class="sug">⬆ <b>Пора +${esc(inVal(sug.inc))} кг.</b> В прошлый раз во всех подходах ${sug.hi}+ повторов. Попробуй <b>${esc(inVal(sug.w))} кг × ${sug.lo}</b> и снова дорасти до ${sug.hi} — серым уже подставлено.</div>` : ''}
       <div class="goal" id="goal-${i}">${goalLine(it, ex, ls)}</div>
@@ -1082,9 +1082,9 @@ SCREENS.log = () => {
         const ph = setPH(it, j, ls, sug);
         const ok = num(s.r) > 0;
         return `<div class="set ${reps ? 'reps-only' : ''} ${ok ? 'ok' : ''}" id="set-${i}-${j}"><span class="n">${j + 1}</span>
-          ${reps ? '' : `<input class="inp" inputmode="decimal" enterkeyhint="next" placeholder="${ph.w != null ? esc(inVal(ph.w)) : 'кг'}" value="${esc(s.w)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="w"><span class="x">×</span>`}
+          ${reps ? '' : `<input class="inp" inputmode="decimal" enterkeyhint="next" placeholder="${ph.w != null ? esc(inVal(toPl(ex, ph.w))) : barOf(ex) ? 'блины' : 'кг'}" value="${esc(s.w)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="w"><span class="x">×</span>`}
           <input class="inp" inputmode="numeric" enterkeyhint="next" placeholder="${ph.r != null ? esc(ph.r) : 'повт'}" value="${esc(s.r)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="r">
-          <button class="okbtn" data-act="set-ok" data-i="${i}" data-j="${j}" aria-label="Подход сделан">✓</button></div>`;
+          <button class="okbtn" data-act="set-ok" data-i="${i}" data-j="${j}" aria-label="Подход сделан">✓</button></div>${barOf(ex) ? `<div class="barhint" id="bh-${i}-${j}">${barHint(it, ex, j, ph)}</div>` : ''}`;
       }).join('')}</div>
       <div class="log-foot"><button class="btn sm" data-act="set-add" data-i="${i}">+ Подход</button>${it.sets.length > 1 ? `<button class="btn sm" data-act="set-del" data-i="${i}" data-j="${it.sets.length - 1}">− Подход</button>` : ''}${last && last.e.sets.length ? `<button class="btn sm" data-act="copy-last" data-i="${i}">↺ Как в прошлый раз</button>` : ''}</div>
       <div class="delta" id="delta-${i}">${deltaLine(it, ex, last)}</div></div>`;
@@ -1171,7 +1171,18 @@ function setPH(it, j, ls, sug) {
   if (ph.r == null) for (let k = j - 1; k >= 0; k--) { const r = num(it.sets[k].r); if (r != null) { ph.r = r; break; } }
   return ph;
 }
-function wAbove(it, j) { for (let k = j - 1; k >= 0; k--) { const w = num(it.sets[k].w); if (w != null) return w; } return null; }
+function wAbove(it, j) { const b = barOf(EX(it.exId)); for (let k = j - 1; k >= 0; k--) { const w = num(it.sets[k].w); if (w != null) return w + b; } return null; }
+/* гриф: в поле пишутся только блины, а в историю идёт общий вес (гриф + блины) */
+function barOf(ex) { return ex && ex.mode !== 'reps' ? num(ex.bar) || 0 : 0; }
+const toPl = (ex, w) => (w == null ? null : Math.round((w - barOf(ex)) * 100) / 100);
+function barHint(it, ex, j, ph) {
+  const b = barOf(ex); if (!b) return '';
+  const typed = num(it.sets[j].w);
+  const pl = typed != null ? typed : ph && ph.w != null ? toPl(ex, ph.w) : null;
+  if (pl == null) return `гриф ${inVal(b)} + блины`;
+  const tot = Math.round((pl + b) * 100) / 100;
+  return `<span class="${typed != null ? '' : 'faint'}">гриф ${inVal(b)} + блины ${inVal(pl)} = <b>${inVal(tot)} кг</b>${pl > 0 ? ` · по ${inVal(Math.round(pl / 2 * 100) / 100)} на сторону` : ''}</span>`;
+}
 function activeMs(d) { return (d.pausedAt || Date.now()) - d.startedAt - (d.pausedMs || 0); }
 function elapsed(t) { const m = Math.floor((typeof t === 'object' ? activeMs(t) : Date.now() - t) / 60000); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; }
 function deltaLine(it, ex, last) {
@@ -1581,7 +1592,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.9.3';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1713,7 +1724,7 @@ ACT['set-ok'] = (d) => {
   const ph = setPH(it, +d.j, last ? last.e.sets : [], progSug(ex, last ? last.e.sets : []));
   if (ph.r == null) { toast('Впиши повторы — в прошлый раз этого подхода не было'); return; }
   s.r = String(ph.r);
-  if (ex.mode !== 'reps' && (s.w === '' || s.w == null) && ph.w != null) s.w = inVal(ph.w);
+  if (ex.mode !== 'reps' && (s.w === '' || s.w == null) && ph.w != null) s.w = inVal(toPl(ex, ph.w));
   save(); render(true);
 };
 ACT['set-del'] = (d) => { S.draft.items[d.i].sets.splice(d.j, 1); save(); render(true); };
@@ -1722,7 +1733,7 @@ ACT['copy-last'] = (d) => {
   const editSeq = S.draft.editingSessionId ? (S.sessions.find((s) => s.id === S.draft.editingSessionId) || {}).seq : null;
   const { last } = prevEntryFor(it.exId, editSeq);
   if (!last) return;
-  it.sets = last.e.sets.map((s) => ({ w: s.w != null ? inVal(s.w) : '', r: String(s.r) }));
+  const exC = EX(it.exId); it.sets = last.e.sets.map((s) => ({ w: s.w != null ? inVal(toPl(exC, s.w)) : '', r: String(s.r) }));
   save(); render(true);
 };
 ACT['item-menu'] = async (d) => {
@@ -1730,10 +1741,16 @@ ACT['item-menu'] = async (d) => {
   const items = S.draft.items;
   const a = await ask(EX(items[i].exId).name, '', [
     { label: '↑ Выше', value: 'up' }, { label: '↓ Ниже', value: 'down' }, { label: 'Заменить упражнение', value: 'swap' },
+    ...(EX(items[i].exId).mode !== 'reps' ? [{ label: barOf(EX(items[i].exId)) ? `Гриф: ${inVal(barOf(EX(items[i].exId)))} кг — изменить` : 'Пишу только блины (указать гриф)', value: 'bar' }] : []),
     { label: 'Убрать из сегодняшней тренировки', value: 'del', cls: 'danger' }, { label: 'Отмена', value: null, cls: 'ghost' }]);
   if (a === 'up' && i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]];
   if (a === 'down' && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
   if (a === 'del') items.splice(i, 1);
+  if (a === 'bar') {
+    const ex = EX(items[i].exId), old = barOf(ex);
+    const v = await formModal('Вес грифа', [{ key: 'bar', label: 'Сколько весит гриф, кг (0 — писать общий вес)', type: 'num', ph: '20' }], { bar: old || 20 });
+    if (v) { const nb = num(v.bar) || 0; for (const s2 of items[i].sets) { const w = num(s2.w); if (w != null) s2.w = inVal(Math.round((w + old - nb) * 100) / 100); } ex.bar = nb || null; }
+  }
   if (a === 'swap') { const id = await pickExercise(items.map((x) => x.exId)); if (id) items[i] = { exId: id, sets: Array.from({ length: num(EX(id).sets) || 3 }, () => ({ w: '', r: '' })) }; }
   save(); render(true);
 };
@@ -1845,7 +1862,7 @@ ACT['edit-session'] = async (d) => {
   const w0 = WK(s.workoutId);
   S.draft = {
     workoutId: s.workoutId, roundId: s.roundId, newRound: null, date: s.date || todayISO(), startedAt: Date.now(), editingSessionId: s.id, resume: !!d.resume,
-    items: s.entries.map((e) => ({ exId: e.exId, raw: e.raw || null, origSets: e.sets, sets: e.sets.length ? e.sets.map((x) => ({ w: x.w != null ? inVal(x.w) : '', r: String(x.r) })) : [{ w: '', r: '' }] })),
+    items: s.entries.map((e) => ({ exId: e.exId, raw: e.raw || null, origSets: e.sets, sets: e.sets.length ? e.sets.map((x) => ({ w: x.w != null ? inVal(toPl(EX(e.exId), x.w)) : '', r: String(x.r) })) : [{ w: '', r: '' }] })),
   };
   if (!s.date) S.draft.date = '';
   if (d.resume && w0) {
@@ -1915,6 +1932,7 @@ function exerciseForm(title, ex = {}, extra = []) {
   return formModal(title, [
     { key: 'name', label: 'Название' }, { key: 'muscle', label: 'Мышцы', ph: 'Грудь, Спина, Бицепс…' },
     { key: 'sets', label: 'Подходов', type: 'num', ph: '3' }, { key: 'reps', label: 'Повторы (цель)', ph: '8-12' },
+    { key: 'bar', label: 'Вес грифа, кг — если записываешь только блины', type: 'num', ph: 'нет (пиши общий вес)' },
     { key: 'mode', label: 'Как считать прогресс', type: 'select', options: [{ value: 'weight', label: 'По весу и повторам' }, { value: 'reps', label: 'Только повторы (пресс, гравитрон, подтягивания)' }] },
     { key: 'img', label: 'Картинка (начало и конец движения)', type: 'select', options: [
       { value: '', label: 'Автоматически' + (ex.name && imgRule({ name: ex.name }) ? ': ' + imgRule({ name: ex.name })[2] : '') },
@@ -2061,8 +2079,12 @@ document.addEventListener('input', (e) => {
       const ls = last ? last.e.sets : [];
       document.querySelectorAll(`#it-${el.dataset.i} input[data-k="w"]`).forEach((inp) => {
         const j = +inp.dataset.j; const tw = wAbove(it, j); const sg = progSug(ex, ls); const p = sg ? { w: sg.w } : ls[j] || ls[ls.length - 1] || {};
-        inp.placeholder = tw != null ? inVal(tw) : p.w != null ? inVal(p.w) : 'кг';
+        inp.placeholder = tw != null ? inVal(toPl(ex, tw)) : p.w != null ? inVal(toPl(ex, p.w)) : barOf(ex) ? 'блины' : 'кг';
       });
+    }
+    if (barOf(ex)) {
+      const ls2 = last ? last.e.sets : [], sg2 = progSug(ex, ls2);
+      it.sets.forEach((_, j) => { const bh = document.getElementById(`bh-${el.dataset.i}-${j}`); if (bh) bh.innerHTML = barHint(it, ex, j, setPH(it, j, ls2, sg2)); });
     }
     saveSoon();
   } else if (b === 'diary') {
@@ -2561,6 +2583,13 @@ function fixVideos(st) {
 if ((S.vfix1 || 0) < 4) { fixVideos(S); S.vfix1 = 4; save(); }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
+if (!S.bfix1) {
+  for (const ex of Object.values(S.exercises)) if (ex.mode !== 'reps' && ex.bar == null && /штанг/i.test(ex.name || '') && !/смит/i.test(ex.name || '')) {
+    ex.bar = 20;
+    if (S.draft) for (const it of S.draft.items) if (it.exId === ex.id) for (const s2 of it.sets) { const w = num(s2.w); if (w != null && w >= 20) s2.w = inVal(w - 20); }
+  }
+  S.bfix1 = 1; save();
+}
 if (!S.tfix2) { // тренировка, начатая до обновления: добавить недостающие пустые подходы
   if (S.draft && !S.draft.editingSessionId) for (const it of S.draft.items) { const ex = EX(it.exId), n = ex && num(ex.sets); if (n) while (it.sets.length < n) it.sets.push({ w: '', r: '' }); }
   S.tfix2 = 1; save();
