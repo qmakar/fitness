@@ -1595,7 +1595,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.6';
+const APP_VERSION = '1.9.7';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2225,7 +2225,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 4; fixTargets(st); st.tfix1 = 1;
+  fixVideos(st); st.vfix1 = 5; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; fixTargets(st); st.tfix1 = 1;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2574,7 +2574,7 @@ async function shareOrDownload(blob, filename) {
 function fixVideos(st) {
   if (typeof VIDEO_FIX === 'undefined') return false;
   let ch = false;
-  if (typeof RENAME_FIX !== 'undefined') for (const ex of Object.values(st.exercises || {})) for (const [re, nm] of RENAME_FIX) if (re.test(ex.name || '')) { ex.name = nm; ch = true; }
+  if (typeof RENAME_FIX !== 'undefined') for (const ex of Object.values(st.exercises || {})) for (const [re, nm] of RENAME_FIX) if (re.test(ex.name || '')) { if (!ex.img) { const r = imgRule(ex); if (r) ex.img = r[1]; } ex.name = nm; ch = true; }
   for (const ex of Object.values(st.exercises || {})) {
     const n = String(ex.name || '').toLowerCase();
     const f = VIDEO_FIX.find((r) => r[0].test(n));
@@ -2583,11 +2583,12 @@ function fixVideos(st) {
   return ch;
 }
 /* ================= boot ================= */
-if ((S.vfix1 || 0) < 4) { fixVideos(S); S.vfix1 = 4; save(); }
+if ((S.vfix1 || 0) < 5) { fixVideos(S); S.vfix1 = 5; save(); }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
+function barDefault(ex) { return ex.mode !== 'reps' && ex.bar == null && /штанг/i.test(ex.name || '') && !/смит/i.test(ex.name || ''); }
 if (!S.bfix1) {
-  for (const ex of Object.values(S.exercises)) if (ex.mode !== 'reps' && ex.bar == null && /штанг/i.test(ex.name || '') && !/смит/i.test(ex.name || '')) {
+  for (const ex of Object.values(S.exercises)) if (barDefault(ex)) {
     ex.bar = 20;
     if (S.draft) for (const it of S.draft.items) if (it.exId === ex.id) for (const s2 of it.sets) { const w = num(s2.w); if (w != null && w >= 20) s2.w = inVal(w - 20); }
   }
