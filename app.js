@@ -1107,12 +1107,46 @@ function fracStyle(it) {
   return f >= 1 ? 'background:var(--accent)' : `background:linear-gradient(to right, ${c} ${Math.round(f * 100)}%, #2c2d34 ${Math.round(f * 100)}%)`;
 }
 function numStyle(it) { const f = itemFrac(it); if (!f || f >= 1) return ''; const p = fracPct(f); return `background:color-mix(in srgb, var(--accent) ${p}%, var(--card-2));border-color:var(--accent);color:${p > 55 ? 'var(--accent-ink)' : 'var(--text)'}`; }
+/* общий прогресс тренировки: среднее изменение объёма по упражнениям + тоннаж */
+function sessCompare(pairs) {
+  let n = 0, sum = 0, up = 0, down = 0, same = 0, tv = 0, pv = 0;
+  for (const { ex, ref, cur } of pairs) {
+    const c = cmpSets(ex, ref, cur); if (!c || c.vol == null || !isFinite(c.vol)) continue;
+    n++; sum += c.vol;
+    if (c.vol > 0.0005) up++; else if (c.vol < -0.0005) down++; else same++;
+    if (ex.mode !== 'reps') { tv += volume(cur); pv += volume(ref); }
+  }
+  return { n, avg: n ? sum / n : null, up, down, same, tv, pv, ton: pv ? tv / pv - 1 : null };
+}
+function draftPairs(d) {
+  const es = d.editingSessionId ? (S.sessions.find((x) => x.id === d.editingSessionId) || {}).seq : null;
+  const out = [];
+  for (const it of d.items) {
+    const ex = EX(it.exId); if (!ex) continue;
+    const cur = itemSets(it, ex); if (!cur.length) continue;
+    const last = prevEntryFor(it.exId, es).last; if (!last) continue;
+    const all = last.e.sets.filter((x) => x.r > 0); if (!all.length) continue;
+    out.push({ ex, cur, ref: cur.length < all.length ? all.slice(0, cur.length) : last.e.sets });
+  }
+  return out;
+}
+const pctCls = (v) => (v > 0.0005 ? 'up' : v < -0.0005 ? 'down' : 'faint');
+const pctArrow = (v) => (v > 0.0005 ? '▲' : v < -0.0005 ? '▼' : '=');
+function totalBigHTML(t) {
+  if (!t || !t.n) return '';
+  return `<div class="card" style="margin:12px 0"><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">
+    <div class="bigpct ${pctCls(t.avg)}">${pctArrow(t.avg)} ${pctTxt(t.avg)}<small>тренировка к прошлой</small></div>
+    <div class="grow small"><div>▲ ${t.up} лучше · ▼ ${t.down} хуже · = ${t.same} так же</div>
+    ${t.pv ? `<div class="tiny faint" style="margin-top:4px">тоннаж ${fmtInt(t.tv)} кг против ${fmtInt(t.pv)} (${fmtPct(t.ton)})</div>` : ''}
+    <div class="tiny faint" style="margin-top:4px">среднее изменение объёма по ${t.n} ${plural(t.n, 'упражнению', 'упражнениям', 'упражнениям')}</div></div></div></div>`;
+}
 function wprogHTML(d) {
   const total = d.items.length, done = d.items.filter((it) => itemState(it) === 'done').length;
   const sets = d.items.reduce((a, it) => a + it.sets.length, 0), setsDone = d.items.reduce((a, it) => a + it.sets.filter((x) => num(x.r) > 0).length, 0);
   const nextI = d.items.findIndex((it) => itemState(it) !== 'done');
   return `<div class="row between"><b>Упражнений: ${done} из ${total}</b><span class="muted small">подходов ${setsDone}/${sets}</span></div>
     <div class="wbar">${d.items.map((it, i) => `<i style="${fracStyle(it)}" data-act="goto-item" data-i="${i}"></i>`).join('')}</div>
+    ${(() => { const t = sessCompare(draftPairs(d)); return t.n ? `<div class="tiny" style="margin-top:6px">Тренировка к прошлой: <b class="${pctCls(t.avg)}">${pctArrow(t.avg)} ${pctTxt(t.avg)}</b> <span class="faint">· ▲${t.up} ▼${t.down}${t.same ? ' =' + t.same : ''} · на текущий момент</span></div>` : ''; })()}
     ${nextI >= 0 ? `<div class="tiny muted" data-act="goto-item" data-i="${nextI}" style="margin-top:6px">Дальше: <b>${nextI + 1}. ${esc((EX(d.items[nextI].exId) || {}).name || '')}</b> ›</div>` : '<div class="tiny up" style="margin-top:6px">✓ Все упражнения сделаны — можно завершать</div>'}`;
 }
 function refreshProgress(i) {
@@ -1207,6 +1241,8 @@ SCREENS.session = (scr) => {
   if (!s) return { title: 'Тренировка', body: '<div class="empty">Не найдено</div>' };
   let h = `<div class="card"><div class="small muted">${esc(roundLabel(RD(s.roundId)))}</div><div style="font-weight:700;font-size:18px">${esc(workoutName(s.workoutId))}</div>
     <div class="muted small">${s.date ? esc(fmtDate(s.date, true)) : 'Дата не указана (из таблицы)'}${s.duration ? ' · ' + s.duration + ' мин' : ''}</div></div><div class="card tight">`;
+  { const t = sessCompare(s.entries.map((e) => { const p = historyOf(e.exId).filter((x) => x.s.seq < s.seq).pop(); return p && EX(e.exId) ? { ex: EX(e.exId), ref: p.e.sets, cur: e.sets } : null; }).filter(Boolean));
+    if (t.n) { const i = h.lastIndexOf('<div class="card tight">'); h = h.slice(0, i) + totalBigHTML(t) + h.slice(i); } }
   for (const e of s.entries) {
     const ex = EX(e.exId) || { name: '?' };
     const m = metricOf(ex, e.sets);
@@ -1595,7 +1631,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1842,12 +1878,13 @@ ACT.finish = async () => {
     return { name: ex.name, txt: entryText(e), ch: c ? (c.dir > 0 ? 1 : c.dir < 0 ? -1 : 0) : ch, c };
   });
   const up = lines.filter((l) => l.ch > 0.0005).length, down = lines.filter((l) => l.ch < -0.0005).length;
+  const tot = sessCompare(entries.map((e) => { const p = historyOf(e.exId).filter((x) => x.s.seq < session.seq).pop(); return p ? { ex: EX(e.exId), ref: p.e.sets, cur: e.sets } : null; }).filter(Boolean));
   UI.stack = [];
   UI.tab = 'train';
   render(); window.scrollTo(0, 0);
   const back = document.createElement('div');
   back.className = 'modal-back';
-  back.innerHTML = `<div class="modal"><h2>💪 Тренировка сохранена</h2><p>${esc(workoutName(session.workoutId))} · ${esc(fmtDate(session.date, true))}${session.duration ? ' · ' + session.duration + ' мин' : ''}<br>Прогресс: ▲ ${up} · ▼ ${down} · = ${lines.length - up - down}</p>
+  back.innerHTML = `<div class="modal"><h2>💪 Тренировка сохранена</h2><p>${esc(workoutName(session.workoutId))} · ${esc(fmtDate(session.date, true))}${session.duration ? ' · ' + session.duration + ' мин' : ''}${tot.n ? '' : `<br>Прогресс: ▲ ${up} · ▼ ${down} · = ${lines.length - up - down}`}</p>${totalBigHTML(tot)}
     <div class="card tight">${lines.map((l) => `<div class="li"><div class="grow"><div class="t small">${esc(l.name)}</div><div class="s mono">${esc(l.txt)}</div></div><div class="r">${l.c ? cmpChip(l.c) : l.ch != null ? deltaChip(l.ch) : '<span class="tiny faint">новое</span>'}</div></div>`).join('')}</div>
     <div class="btns"><button class="btn primary block" data-close>Отлично</button><button class="btn block" data-resume>Ой, ещё не всё — открыть и дописать</button></div></div>`;
   back.addEventListener('click', (e) => {
