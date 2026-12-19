@@ -952,13 +952,43 @@ function prevEntryFor(exId, beforeSeq) {
 function itemSets(item, ex) {
   const out = [];
   let w = null;
-  for (const s of item.sets) {
+  // серый вес (из прошлого раза) считается, если вес не вписан и выше в этом упражнении веса тоже нет
+  let ls = [];
+  if (ex.mode !== 'reps') {
+    const editSeq = S.draft && S.draft.editingSessionId ? (S.sessions.find((x) => x.id === S.draft.editingSessionId) || {}).seq : null;
+    const { last } = prevEntryFor(item.exId, editSeq);
+    ls = last ? last.e.sets : [];
+  }
+  item.sets.forEach((s, j) => {
     const r = num(s.r);
     const ww = num(s.w);
     if (ww != null) w = ww;
-    if (r != null && r > 0) out.push({ w: ex.mode === 'reps' ? (ww != null ? ww : null) : w, r });
-  }
+    let use = ex.mode === 'reps' ? (ww != null ? ww : null) : w;
+    if (use == null && ex.mode !== 'reps') { const p = ls[j] || ls[ls.length - 1]; if (p && p.w != null) use = p.w; }
+    if (r != null && r > 0) out.push({ w: use, r });
+  });
   return out;
+}
+/* починка уже сохранённых тренировок, где вес остался пустым (был только серым) */
+function repairMissingWeights() {
+  let fixed = 0;
+  const ss = [...S.sessions].sort((a, b) => a.seq - b.seq);
+  const lastBy = {};
+  for (const sess of ss) for (const e of sess.entries) {
+    const ex = EX(e.exId);
+    // только тренировки, записанные в приложении (с датой и без исходной записи из таблицы)
+    if (ex && ex.mode !== 'reps' && sess.date && !e.raw && e.sets && e.sets.some((x) => x.w == null && x.r > 0)) {
+      const prev = lastBy[e.exId] || [];
+      let w = null;
+      e.sets.forEach((x, j) => {
+        if (x.w != null) { w = x.w; return; }
+        const p = w != null ? { w } : prev[j] || prev[prev.length - 1];
+        if (p && p.w != null) { x.w = p.w; fixed++; }
+      });
+    }
+    if (e.sets && e.sets.length) lastBy[e.exId] = e.sets;
+  }
+  return fixed;
 }
 SCREENS.log = () => {
   const d = S.draft;
@@ -1445,7 +1475,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.8.3';
+const APP_VERSION = '1.8.4';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2411,6 +2441,7 @@ function fixVideos(st) {
 }
 /* ================= boot ================= */
 if ((S.vfix1 || 0) < 4) { fixVideos(S); S.vfix1 = 4; save(); }
+if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (S.draft && !S.draft.pausedAt) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
