@@ -1128,7 +1128,7 @@ SCREENS.exercise = (scr) => {
   if (cc) h += `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="muted">К прошлому разу:</span>${cmpChip(cc)}</div>
     <div class="small muted" style="margin-top:8px">${esc(entryText(sl[sl.length - 2].e))} → <b style="color:var(--text)">${esc(entryText(sl[sl.length - 1].e))}</b></div></div>`;
   h += `<div class="stat-row" style="grid-template-columns:1fr 1fr">${ex.mode === 'reps' ? '' : `<div class="stat"><div class="l">Сила (лучший подход)</div><div class="v">${fmt(strNow, 1)}</div><div class="s ${cc && cc.str > 0.0005 ? 'up' : cc && cc.str < -0.0005 ? 'down' : 'faint'}">${cc ? pctTxt(cc.str) + ' к прошлому' : 'кг'}</div></div>`}
-    <div class="stat"><div class="l">${ex.mode === 'reps' ? 'Повторов за тренировку' : 'Объём (все подходы)'}</div><div class="v">${fmt(st.now, 0)}</div><div class="s ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : 'faint'}">${st.toPrev != null ? pctTxt(st.toPrev) + ' к прошлому' : u} · с начала ${pctV(st.fromStart)}</div></div></div>`;
+    <div class="stat"><div class="l">${ex.mode === 'reps' ? 'Повторов за тренировку' : 'Объём (все подходы)'}</div><div class="v">${fmt(st.now, 0)}</div><div class="s ${st.toPrev > 0.0005 ? 'up' : st.toPrev < -0.0005 ? 'down' : 'faint'}">${st.toPrev != null ? pctTxt(st.toPrev) + ' к прошлому' : u}</div></div></div>`;
   if (st.series.length) {
     const pts = st.series.map((x, i) => ({ x: i + 1, y: x.m, label: whenText(x.s) + ' · ' + entryText(x.e) }));
     h += `<div class="card"><div class="small muted" style="margin-bottom:8px">${ex.mode === 'reps' ? 'Повторы за тренировку' : 'Объём за тренировку, кг (вес × повторы)'} · лучший: ${esc(bestSet(ex, st.best.e.sets))}</div>
@@ -1445,7 +1445,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.8.3';
 
 /* ================= actions ================= */
 const ACT = {};
