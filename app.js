@@ -1191,8 +1191,13 @@ function deltaLine(it, ex, last) {
   const u = metricUnit(ex);
   if (m == null) return '';
   if (pm == null || !last || !last.e.sets.length) return `<span class="muted">${ex.mode === 'reps' ? 'Всего повторов' : 'Объём'}: <b>${fmt(m)}</b> ${u}</span>`;
-  const c = cmpSets(ex, last.e.sets, sets);
-  return `<div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${bigPct(ex, c)}<div class="grow">${cmpChip(c)}<div class="tiny faint" style="margin-top:4px">${cmpDetail(c)}</div></div></div>${formulaHTML(ex, last.e.sets, sets)}`;
+  // на текущий момент: сравниваем со столькими же первыми подходами прошлого раза
+  const lastAll = last.e.sets.filter((x) => x.r > 0);
+  const part = sets.length < lastAll.length;
+  const ref = part ? lastAll.slice(0, sets.length) : last.e.sets;
+  const c = cmpSets(ex, ref, sets);
+  const note = part ? `<div class="tiny faint" style="margin-top:4px">на текущий момент: ${sets.length} из ${lastAll.length} ${plural(lastAll.length, 'подхода', 'подходов', 'подходов')} против тех же подходов прошлого раза</div>` : '';
+  return `<div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${bigPct(ex, c)}<div class="grow">${cmpChip(c)}<div class="tiny faint" style="margin-top:4px">${cmpDetail(c)}</div>${note}</div></div>${formulaHTML(ex, ref, sets)}`;
 }
 setInterval(() => { const t = document.getElementById('timer'); if (t && S.draft) t.textContent = elapsed(S.draft); }, 20000);
 
@@ -1590,7 +1595,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.5';
+const APP_VERSION = '1.9.6';
 
 /* ================= actions ================= */
 const ACT = {};
