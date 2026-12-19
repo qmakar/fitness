@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>Дела и прогресс</title>
-<meta name="claude:search" content="Личный трекер блоков работы и список дел. Каждый блок (Threads, Reels, B17, эссе, видео, клиенты) — строка, которая раскрывается: внутри разделы со счётчиками на день, свои материалы со статусами (идея, черновик, готово, опубликовано), заметки, ссылки и файлы. Отдельно большой to-do list в виде раскрывающегося дерева (учёба → психоанализ → эссе), пункты перетаскиваются между ветками и экран прогресса с графиками по блокам и тепловой картой. Можно установить как приложение на компьютер. Светлая и тёмная тема, настраиваемый акцентный цвет, спокойная приглушённая палитра.">
+<meta name="claude:search" content="Личный трекер блоков работы и список дел. Каждый блок (Threads, Reels, B17, эссе, видео, клиенты) — строка, которая раскрывается: внутри разделы со счётчиками на день, свои материалы со статусами (идея, черновик, готово, опубликовано), заметки, ссылки и файлы. Отдельно большой to-do list в виде раскрывающегося дерева (учёба → психоанализ → эссе), пункты перетаскиваются между ветками; у каждого дела своя страница статистики с линейными графиками, отметки можно ставить задним числом и экран прогресса с графиками по блокам и тепловой картой. Можно установить как приложение на компьютер. Светлая и тёмная тема, настраиваемый акцентный цвет, спокойная приглушённая палитра.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -266,6 +266,29 @@ nav a{color:rgba(255,255,255,.8)}nav a[aria-current=page]{color:#fff;border-colo
 .ctr .pl{color:var(--on,#fff)}
 .prog{background:color-mix(in srgb,var(--c) 22%,var(--panel))}
 .bb{border-top:0;background:var(--panel)}
+.bigbar{position:relative;height:34px;border-radius:12px;background:var(--line);overflow:hidden;margin-bottom:14px}
+.bigbar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#5aad4e,#8fd16f);border-radius:12px}
+.bigbar.full i{background:linear-gradient(90deg,#f4b63a,#ffd54a)}
+.bigbar span{position:relative;display:block;text-align:center;line-height:34px;font-weight:800}
+#lc{min-height:240px}#lc svg{display:block;touch-action:pan-y}
+.lcv{margin-top:6px;min-height:40px}
+.parts{display:grid;gap:4px}
+.part{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 6px;border-radius:10px;text-decoration:none;color:var(--ink);min-height:44px}
+.part:hover{background:var(--hov)}
+.pn{display:flex;gap:8px;align-items:center;font-weight:700;overflow-wrap:anywhere}
+.pb{height:10px;background:var(--line);border-radius:9px;overflow:hidden}.pb i{display:block;height:100%;background:var(--c);border-radius:9px}
+.pv2{font-size:13px;color:var(--mute);white-space:nowrap}.pv2 b{color:var(--ink)}
+@media(max-width:520px){.part{grid-template-columns:minmax(0,1fr) auto}.pb{grid-column:1/-1;grid-row:2}}
+.dlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.dlist li{display:flex;gap:6px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.dlist li>span{flex:1 1 200px;display:flex;flex-direction:column}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.dlist .dd{width:150px;flex:none;min-height:40px;padding:4px 8px}
+.dlist .chk{margin-top:0}
+.markd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-radius:10px;padding:2px 6px}
+.markd input{width:160px;min-height:40px;padding:4px 8px;margin-left:6px}
+.markd.past{background:color-mix(in srgb,var(--warn) 25%,var(--panel));outline:2px solid var(--warn)}
+.markd [data-mtoday]{display:none}.markd.past [data-mtoday]{display:inline-block}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -324,7 +347,7 @@ nav a{color:rgba(255,255,255,.8)}nav a[aria-current=page]{color:#fff;border-colo
   </form>
   <div class="chips" id="filters" style="margin:14px 0 10px"></div>
   <button class="btn" id="tpl" style="margin-bottom:10px">Создать структуру: Учёба, Блоги, Клиенты</button>
-  <input type="text" id="q" placeholder="Поиск по делам" aria-label="Поиск" style="margin-bottom:12px">
+  <div class="row" style="margin-bottom:10px;justify-content:space-between"><input type="text" id="q" placeholder="Поиск по делам" aria-label="Поиск" style="flex:1;min-width:200px"><div id="mark-t"></div></div>
   <div id="upd"></div>
   <div id="tlist"></div>
  </section>
@@ -336,10 +359,14 @@ nav a{color:rgba(255,255,255,.8)}nav a[aria-current=page]{color:#fff;border-colo
    <div class="chips" id="ranges"></div>
   </div>
   <div class="kpis" id="kpis"></div>
+  <div class="panel" id="tprog" style="margin-bottom:14px"></div>
   <div class="panel"><div id="prows"></div></div>
   <div class="panel sect"><h3>Активность за 20 недель</h3><div class="heat" id="heat"></div><div class="note" style="margin-top:6px">Чем ярче клетка, тем больше действий за день. Рамка — сегодня.</div></div>
   <div class="panel sect"><h3>Закрытые дела по неделям</h3><div class="bars" id="wbars"></div></div>
  </section>
+
+ <!-- STATS -->
+ <section class="view" id="v-stats"><div id="st-head"></div><div id="st-body"></div></section>
 
  <!-- LOOK -->
  <section class="view" id="v-look">
@@ -804,6 +831,7 @@ function taskHTML(x,o={}){
     <div><label for="e-d-${esc(x.id)}">Срок</label><input type="date" id="e-d-${esc(x.id)}" data-f="due" value="${esc(x.due||'')}"></div>
     <div><label for="e-c-${esc(x.id)}">Блок</label><select id="e-c-${esc(x.id)}" data-f="ch">${chOptions(x.ch)}</select></div>
    </div>
+   ${x.done?`<div class="grid3"><div><label for="e-dn-${esc(x.id)}">Сделано</label><input type="date" id="e-dn-${esc(x.id)}" data-f="doneAt" value="${esc(x.doneAt||'')}" max="${today()}"></div></div>`:''}
    <div><label for="e-pa-${esc(x.id)}">Лежит внутри</label><select id="e-pa-${esc(x.id)}" data-f="parent">${parentOptions(parentOf(x),x.id)}</select></div>
    <div><label for="e-n-${esc(x.id)}">Заметки</label><textarea id="e-n-${esc(x.id)}" data-f="notes" placeholder="Тезисы, ссылки, черновик…">${esc(x.notes||'')}</textarea></div>
    <div><label>Шаги (короткий чек-лист)</label>
@@ -811,7 +839,7 @@ function taskHTML(x,o={}){
     <div class="addi" style="margin-top:6px"><input type="text" data-newsub placeholder="Добавить шаг и Enter" aria-label="Новый шаг"><button class="btn" data-addsub>+</button></div>
    </div>
    ${filesBlock(x.files)}
-   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><span class="row"><button class="btn" data-mv="-1">Выше</button><button class="btn" data-mv="1">Ниже</button>${allKids?'<button class="btn" data-reset>Снять все отметки внутри</button>':''}<button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></span></div>
+   <div class="row" style="justify-content:space-between"><span class="small mute">Создано ${human(ymd(new Date(x.created)))}${x.doneAt?' · закрыто '+human(x.doneAt):''}</span><span class="row"><a class="btn" href="#t-${esc(x.id)}" style="display:inline-grid;place-items:center;text-decoration:none">Статистика</a><button class="btn" data-mv="-1">Выше</button><button class="btn" data-mv="1">Ниже</button>${allKids?'<button class="btn" data-reset>Снять все отметки внутри</button>':''}<button class="btn d" data-del>Удалить${allKids?' вместе с вложенными':''}</button></span></div>
   </div>`:''}
   ${S.addTo===x.id?`<div class="kform">
    <div class="addi"><input type="text" data-kidtitle placeholder="Что внутри «${esc(x.title.slice(0,40))}»…" aria-label="Новое вложенное дело"><button class="btn p" data-kidadd>Добавить</button></div>
@@ -897,7 +925,7 @@ const TEMPLATE=[
 ];
 function addTree(nodes,parent=''){let now=Date.now()+S.tasks.size;nodes.forEach(([title,ch,kids])=>{const id=uid()+(now%1000);saveTask({id,title,parent,prio:1,due:'',ch:ch||'',notes:'',subs:[],files:[],done:false,created:now,order:now});now++;if(kids){addTree(kids,id)}})}
 function renderTasks(){
- renderFilters();renderUpd();
+ renderFilters();renderUpd();if(!$('#mark-t').firstChild)$('#mark-t').innerHTML=markHTML();syncMark();
  $('#a-ch').innerHTML=chOptions($('#a-ch').value);
  $('#a-parent').innerHTML=parentOptions($('#a-parent').value);
  const hasTpl=[...S.tasks.values()].some(x=>x.title==='Учёба'&&!parentOf(x));
@@ -930,7 +958,7 @@ function addKids(x,titles){
 function onTaskClick(e){
  const li=e.target.closest('.task');if(!li)return;const x=S.tasks.get(li.dataset.id);if(!x)return;
  const upd=p=>saveTask({...x,...p}),has=s=>e.target.closest(s);
- if(has('.chk')){const d=!x.done;upd({done:d,doneAt:d?today():''});if(d){const won=justFinished(x.id);if(won){toast('Хобана! Закрыто целиком: «'+won+'»');confetti()}else toast('Готово! +'+[15,25,40][x.prio??1]+' XP')}render();return}
+ if(has('.chk')){const d=!x.done,md=S.markDate||today();upd({done:d,doneAt:d?md:''});if(d){const won=justFinished(x.id);if(won){toast('Хобана! Закрыто целиком: «'+won+'»');confetti()}else toast(md!==today()?'Отмечено за '+human(md):'Готово! +'+[15,25,40][x.prio??1]+' XP')}render();return}
  const mv=has('[data-mv]');if(mv){const sib=(kidMap().get(parentOf(x))||[]),i=sib.findIndex(k=>k.id===x.id),j=i+ +mv.dataset.mv;if(j>=0&&j<sib.length){const y=sib[j],a=ord(x),b=ord(y);saveTask({...x,order:b});saveTask({...y,order:a===b?a+(j>i?-1:1):a});render()}return}
  if(has('[data-reset]')){const ids=descIds(x.id).filter(i=>S.tasks.get(i).done),prev=ids.map(i=>S.tasks.get(i));ids.forEach(i=>saveTask({...S.tasks.get(i),done:false,doneAt:''}));render();toast('Снято отметок: '+ids.length,()=>{prev.forEach(saveTask);render()});return}
  if(has('[data-exp]')){S.exp.has(x.id)?S.exp.delete(x.id):S.exp.add(x.id);saveExp();render();return}
@@ -963,6 +991,7 @@ function addSub(li,x){const inp=li.querySelector('[data-newsub]');const v=inp.va
 
 /* ---------- progress ---------- */
 function renderProgress(){
+ renderTaskProgress();
  const R=S.range,t=today(),days=[];for(let i=R-1;i>=0;i--)days.push(addD(t,-i));
  $('#ranges').innerHTML=[[7,'7 дней'],[30,'30 дней'],[90,'90 дней']].map(([n,l])=>`<button class="chip" data-r="${n}" aria-pressed="${R===n}">${l}</button>`).join('');
  const tot=days.reduce((a,k)=>a+dayTotal(k),0),act=days.filter(k=>dayTotal(k)>0).length;
@@ -991,6 +1020,83 @@ function renderProgress(){
  $('#wbars').innerHTML=wk.map((w,i)=>`<div class="bar"><span>${i===7?'Эта неделя':'с '+w.l}</span><div><i style="width:${w.n/wm*100}%"></i></div><b>${w.n}</b></div>`).join('');
 }
 $('#ranges').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){S.range=+b.dataset.r;renderProgress()}});
+
+/* ---------- stats of one branch (or all tasks) ---------- */
+S.markDate='';S.statMode='n';
+const SC=['#1e8fbf','#f2705e','#5aad4e','#9a7fd1','#f4b63a','#26a69a','#e86a92','#6b7075','#0f7c8c','#c9a15e'];
+const doneDay=x=>x.doneAt||ymd(new Date(x.created||Date.now()));
+function leavesUnder(id,m){const out=[],seen=new Set();const walk=i=>{for(const c of m.get(i)||[]){if(seen.has(c.id))continue;seen.add(c.id);const k=m.get(c.id);if(k&&k.length)walk(c.id);else out.push(c)}};walk(id==='all'?'':id);if(!out.length&&id!=='all'){const x=S.tasks.get(id);if(x)out.push(x)}return out}
+function syncMark(){const t=today();document.querySelectorAll('.mdate').forEach(i=>{i.max=t;if(document.activeElement!==i)i.value=S.markDate||t});document.querySelectorAll('.markd').forEach(e=>e.classList.toggle('past',!!S.markDate&&S.markDate!==t))}
+document.addEventListener('change',e=>{if(e.target.matches('.mdate')){const v=e.target.value;S.markDate=v&&v<today()?v:'';syncMark();toast(S.markDate?'Теперь галочки ставятся за '+human(S.markDate):'Галочки ставятся за сегодня')}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-mtoday]')){S.markDate='';syncMark();toast('Галочки ставятся за сегодня')}});
+const lcRO=new ResizeObserver(es=>es.forEach(en=>drawLC(en.target)));
+function drawLC(host){
+ const c=host.__cfg;if(!c)return;const w=host.clientWidth;if(!w)return;
+ const ends=c.series.length<=7&&w>=380,h=240,L=34,R=ends?104:12,T=12,B=26,iw=Math.max(10,w-L-R),ih=h-T-B,n=c.days.length;
+ const vals=c.series.map(s=>c.pct?s.cum.map(v=>s.total?v/s.total*100:0):s.cum);
+ const top=Math.max(1,...vals.map(v=>v[n-1]||0)),ymax=c.pct?100:Math.ceil(top/4)*4;
+ const X=i=>L+(n<2?iw:i/(n-1)*iw),Y=v=>T+ih-v/ymax*ih;
+ let g='';for(let k=0;k<=4;k++){const v=ymax*k/4,y=Y(v);g+=`<line x1="${L}" x2="${L+iw}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end" style="fill:var(--mute);font-size:11px">${c.pct?Math.round(v)+'%':Math.round(v*10)/10}</text>`}
+ const nt=Math.min(5,n);for(let k=0;k<nt;k++){const i=nt<2?n-1:Math.round(k*(n-1)/(nt-1));const d=parse(c.days[i]);g+=`<text x="${X(i)}" y="${h-6}" text-anchor="${k===0?'start':k===nt-1?'end':'middle'}" style="fill:var(--mute);font-size:11px">${d.getDate()} ${MON[d.getMonth()].slice(0,3)}</text>`}
+ let p='',lab=[];c.series.forEach((s,si)=>{const v=vals[si];const pts=v.map((y,i)=>`${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');p+=`<polyline points="${pts}" fill="none" style="stroke:${s.color}" stroke-width="${s.main?3.5:2}" stroke-linejoin="round" stroke-linecap="round"${s.main?'':' opacity=".9"'}/>`;if(ends)lab.push({y:Y(v[n-1]),t:s.name,c:s.color,b:s.main})});
+ if(ends){lab.sort((a,b)=>a.y-b.y);for(let i=1;i<lab.length;i++)if(lab[i].y-lab[i-1].y<14)lab[i].y=lab[i-1].y+14;const over=lab.length?lab[lab.length-1].y-(T+ih+4):0;if(over>0)lab.forEach(l=>l.y-=over);
+  p+=lab.map(l=>`<text x="${L+iw+6}" y="${l.y+4}" style="fill:${l.c};font-size:12px;font-weight:${l.b?800:600}">${esc(l.t.length>14?l.t.slice(0,13)+'…':l.t)}</text>`).join('')}
+ host.innerHTML=`<svg width="${w}" height="${h}" role="img" aria-label="${esc(c.label||'График')}">${g}${p}<line class="cur" y1="${T}" y2="${T+ih}" style="stroke:var(--ink)" stroke-dasharray="3 3" opacity="0"/></svg><div class="lcv small mute">Проведите пальцем по графику, чтобы увидеть числа по дням${!ends&&c.series.length>1?'. Цвета линий — как в списке «По частям»':''}</div>`;
+ const svg=host.querySelector('svg'),cur=svg.querySelector('.cur'),out=host.querySelector('.lcv');
+ const show=ev=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((ev.clientX-r.left-L)/iw*(n-1))));cur.setAttribute('x1',X(i));cur.setAttribute('x2',X(i));cur.setAttribute('opacity','.5');
+  out.innerHTML='<b>'+human(c.days[i])+':</b> '+c.series.map((s,si)=>`<span style="color:${s.color};font-weight:700">${esc(s.name)}</span> ${c.pct?Math.round(vals[si][i])+'%':s.cum[i]+(s.total?' из '+s.total:'')}`).join(' · ')};
+ svg.addEventListener('pointermove',show);svg.addEventListener('pointerdown',show);
+}
+function lineChart(host,cfg){host.__cfg=cfg;if(!host.__obs){host.__obs=1;lcRO.observe(host)}drawLC(host)}
+function renderStats(){
+ const id=S.statId,m=kidMap(),x=id==='all'?null:S.tasks.get(id),t=today();
+ if(id!=='all'&&!x){$('#st-body').innerHTML='<div class="panel empty"><b>Дело не найдено</b>Возможно, его удалили.</div>';$('#st-head').innerHTML='';return}
+ const title=x?x.title:'Все дела',leaves=leavesUnder(id,m),done=leaves.filter(l=>l.done),kids=(m.get(x?x.id:'')||[]);
+ const pathTxt=x?pathOf(x):'',up=x?parentOf(x):'';
+ const allDays=leaves.map(l=>doneDay(l)).concat(leaves.map(l=>ymd(new Date(l.created||Date.now()))));
+ let start=allDays.length?allDays.reduce((a,b)=>a<b?a:b):t;if(diffD(t,start)<13)start=addD(t,-13);if(start>t)start=t;
+ const days=[];for(let d=start;d<=t;d=addD(d,1))days.push(d);
+ const cumOf=ls=>{const ds=ls.filter(l=>l.done).map(doneDay).sort();let j=0;return days.map(d=>{while(j<ds.length&&ds[j]<=d)j++;return j})};
+ const series=[{name:'Всего',color:'var(--acc)',main:true,cum:cumOf(leaves),total:leaves.length}].concat(kids.length>1?kids.map((k,i)=>{const ls=leavesUnder(k.id,m);return{name:k.title,color:SC[i%SC.length],cum:cumOf(ls),total:ls.length,id:k.id}}).filter(s=>s.total):[]);
+ const w7=done.filter(l=>doneDay(l)>addD(t,-7)).length,weeks=Math.max(1,Math.ceil(diffD(t,start)/7)),last=done.length?done.map(doneDay).reduce((a,b)=>a>b?a:b):null;
+ const pc=leaves.length?Math.round(done.length/leaves.length*100):0;
+ $('#st-head').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:10px"><div class="row"><a class="btn" href="#tasks">‹ К делам</a>${x?`<a class="btn g" href="#t-${up?esc(up):'all'}">${up?'На уровень выше':'Все дела'}</a>`:''}</div>${markHTML()}</div>
+  ${pathTxt?`<div class="path">${esc(pathTxt)}</div>`:''}<h2 style="margin:2px 0 10px">${esc(title)}</h2>
+  <div class="bigbar${pc===100?' full':''}"><i style="width:${pc}%"></i><span>${done.length} из ${leaves.length} · ${pc}%</span></div>`;
+ const wk=[];const wd=(parse(t).getDay()+6)%7;for(let k=11;k>=0;k--){const s=addD(t,-(wd+7*k)),e=addD(s,6);wk.push({l:k===0?'Эта неделя':'с '+human(s),n:done.filter(l=>{const d=doneDay(l);return d>=s&&d<=e}).length})}
+ const wm=Math.max(1,...wk.map(w=>w.n));
+ const dl=[...done].sort((a,b)=>doneDay(b).localeCompare(doneDay(a))).slice(0,150),left=leaves.filter(l=>!l.done).slice(0,150);
+ $('#st-body').innerHTML=`<div class="kpis">
+   <div class="panel kpi"><b>${done.length}</b><div>сделано</div><div class="small mute">из ${leaves.length}</div></div>
+   <div class="panel kpi"><b class="a">${w7}</b><div>за 7 дней</div></div>
+   <div class="panel kpi"><b>${(done.length/weeks).toFixed(1)}</b><div>в среднем в неделю</div></div>
+   <div class="panel kpi"><b>${last?ago(diffD(t,last)):'—'}</b><div>последняя отметка</div></div></div>
+  <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="font-size:18px">Как шло${series.length>1?': всего и по частям':''}</h3>
+   <div class="chips"><button class="chip" data-sm="n" aria-pressed="${S.statMode==='n'}">Штуки</button><button class="chip" data-sm="p" aria-pressed="${S.statMode==='p'}">Проценты</button></div></div>
+   <div id="lc"></div></div>
+  ${kids.length?`<div class="panel sect"><h3>По частям</h3><div class="parts">${kids.map((k,i)=>{const ls=leavesUnder(k.id,m),d=ls.filter(l=>l.done).length,lt=ls.filter(l=>l.done).map(doneDay).sort().pop(),p=ls.length?d/ls.length*100:0;
+    return `<a class="part" href="#t-${esc(k.id)}" style="--c:${kids.length>1?SC[i%SC.length]:'var(--acc)'}"><span class="pn"><span class="dot"></span>${esc(k.title)}</span><span class="pb"><i style="width:${p}%"></i></span><span class="pv2"><b>${d}/${ls.length}</b>${lt?' · '+ago(diffD(t,lt)):''}</span></a>`}).join('')}</div></div>`:''}
+  <div class="panel sect"><h3>По неделям</h3><div class="bars">${wk.map(w=>`<div class="bar"><span>${w.l}</span><div><i style="width:${w.n/wm*100}%"></i></div><b>${w.n}</b></div>`).join('')}</div></div>
+  <div class="panel sect"><h3>Сделано · ${done.length}</h3><p class="small mute" style="margin:0 0 8px">Дату можно поправить, если отметили не в тот день.</p>
+   ${dl.length?`<ul class="dlist">${dl.map(l=>`<li data-id="${esc(l.id)}"><span><span class="tt">${esc(l.title)}</span>${x&&parentOf(l)!==x.id?`<span class="path">${esc(pathOf(l))}</span>`:''}</span><input type="date" class="dd" value="${esc(doneDay(l))}" max="${t}" aria-label="Дата выполнения"><button class="btn g" data-undone aria-label="Вернуть в работу">Вернуть</button></li>`).join('')}</ul>`:'<p class="mute">Пока ничего не отмечено.</p>'}</div>
+  <div class="panel sect"><h3>Осталось · ${leaves.length-done.length}</h3>
+   ${left.length?`<ul class="dlist">${left.map(l=>`<li data-id="${esc(l.id)}"><button class="chk" data-sdone aria-label="Отметить сделанным"></button><span><span class="tt">${esc(l.title)}</span>${x&&parentOf(l)!==x.id?`<span class="path">${esc(pathOf(l))}</span>`:''}</span></li>`).join('')}</ul>`:'<p class="mute">Всё сделано. Хобана!</p>'}</div>`;
+ syncMark();
+ lineChart($('#lc'),{days,series,pct:S.statMode==='p',label:'Сделано по дням: '+title});
+}
+const markHTML=()=>`<div class="markd"><label class="small">Отмечаю за <input type="date" class="mdate" aria-label="За какую дату ставить галочки"></label><button class="btn g" data-mtoday>Сегодня</button></div>`;
+$('#v-stats').addEventListener('click',e=>{
+ const sm=e.target.closest('[data-sm]');if(sm){S.statMode=sm.dataset.sm;renderStats();return}
+ const li=e.target.closest('[data-id]');if(!li)return;const x=S.tasks.get(li.dataset.id);if(!x)return;
+ if(e.target.closest('[data-undone]')){saveTask({...x,done:false,doneAt:''});renderStats();toast('Вернул в работу',()=>{saveTask(x);renderStats()});return}
+ if(e.target.closest('[data-sdone]')){const d=S.markDate||today();saveTask({...x,done:true,doneAt:d});const won=justFinished(x.id);if(won){toast('Хобана! Закрыто целиком: «'+won+'»');confetti()}else toast('Сделано'+(d!==today()?' за '+human(d):''));renderStats()}
+});
+$('#v-stats').addEventListener('change',e=>{if(!e.target.matches('.dd'))return;const li=e.target.closest('[data-id]'),x=S.tasks.get(li.dataset.id),v=e.target.value;if(x&&v&&v<=today()){saveTask({...x,doneAt:v});renderStats();toast('Дата: '+human(v))}});
+function renderTaskProgress(){
+ const el=$('#tprog');if(!el)return;const m=kidMap(),roots=(m.get('')||[]);
+ if(!roots.length){el.innerHTML='';return}
+ el.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="font-size:18px">Дела: прогресс по веткам</h3><a class="btn p" href="#t-all" style="display:inline-grid;place-items:center;text-decoration:none">Статистика за всё время</a></div><div class="parts">${roots.map((k,i)=>{const ls=leavesUnder(k.id,m),d=ls.filter(l=>l.done).length,p=ls.length?d/ls.length*100:0;return `<a class="part" href="#t-${esc(k.id)}" style="--c:${SC[i%SC.length]}"><span class="pn"><span class="dot"></span>${esc(k.title)}</span><span class="pb"><i style="width:${p}%"></i></span><span class="pv2"><b>${d}/${ls.length}</b> · ${Math.round(p)}%</span></a>`}).join('')}</div>`;
+}
 
 /* ---------- look ---------- */
 function renderLook(){
@@ -1032,12 +1138,13 @@ let tt;function toast(msg,undo){$('#toast-t').textContent=msg;const u=$('#toast-
 
 /* ---------- routing & render ---------- */
 function route(){
- const h=location.hash.slice(1);S.view=['blocks','tasks','progress','look'].includes(h)?h:'blocks';
- document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.v===S.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ const h=location.hash.slice(1);if(/^t-[A-Za-z0-9-]+$/.test(h)){S.view='stats';S.statId=h.slice(2)}else S.view=['blocks','tasks','progress','look'].includes(h)?h:'blocks';
+ const nv=S.view==='stats'?'progress':S.view;if(S.view==='stats')scrollTo(0,0);
+ document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.v===nv)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+S.view));
  render();
 }
-function render(){renderHead();({blocks:renderBlocks,tasks:renderTasks,progress:renderProgress,look:renderLook})[S.view]()}
+function render(){renderHead();({blocks:renderBlocks,tasks:renderTasks,progress:renderProgress,look:renderLook,stats:renderStats})[S.view]()}
 // don't redraw under the person's typing when remote data arrives
 let pending=false,down=false;
 const typing=()=>{const a=document.activeElement;return a&&a.matches&&a.matches('main input[type=text],main input[type=url],main input[type=number],main textarea')};
