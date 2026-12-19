@@ -1595,7 +1595,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.9.7';
+const APP_VERSION = '1.9.8';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2225,7 +2225,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 5; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; fixTargets(st); st.tfix1 = 1;
+  fixVideos(st); st.vfix1 = 6; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; fixTargets(st); st.tfix1 = 1;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2583,7 +2583,7 @@ function fixVideos(st) {
   return ch;
 }
 /* ================= boot ================= */
-if ((S.vfix1 || 0) < 5) { fixVideos(S); S.vfix1 = 5; save(); }
+if ((S.vfix1 || 0) < 6) { fixVideos(S); S.vfix1 = 6; save(); }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
 function barDefault(ex) { return ex.mode !== 'reps' && ex.bar == null && /штанг/i.test(ex.name || '') && !/смит/i.test(ex.name || ''); }
