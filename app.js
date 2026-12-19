@@ -507,6 +507,21 @@ const MUSCLES = [
   ['Бицепс', 10, 20, /бицепс/i], ['Трицепс', 10, 20, /трицепс/i], ['Ягодицы', 10, 20, /ягодиц/i], ['Квадрицепс', 10, 20, /квадри/i],
   ['Задняя поверхность бедра', 10, 20, /задняя поверхность|бицепс бедра/i], ['Икры', 6, 12, /икр/i], ['Пресс', 6, 12, /пресс/i],
 ];
+function muscleVolumeActual() {
+  const from = addDays(todayISO(), -6), tot = {};
+  let n = 0;
+  for (const s of S.sessions) {
+    if (!s.date || s.date < from || s.date > todayISO()) continue;
+    n++;
+    for (const e of s.entries) {
+      const ex = EX(e.exId); if (!ex || !ex.muscle) continue;
+      const g = MUSCLES.find((m) => m[3].test(ex.muscle)); if (!g) continue;
+      const k = (e.sets || []).filter((x) => x.r > 0).length || (e.raw ? num(ex.sets) || 0 : 0);
+      tot[g[0]] = (tot[g[0]] || 0) + k;
+    }
+  }
+  return { n, from, tot };
+}
 function muscleVolume() {
   const tot = {};
   for (const w of S.workouts) for (const id of w.exIds) {
@@ -965,7 +980,7 @@ SCREENS.workout = (scr) => {
     h += `<div class="exrow ${off && !edit ? 'off' : ''}" data-sort-idx="${i}">
       <div class="drag" aria-label="Перетащить">⠿</div>
       <div class="thumb" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}>${bodySVG(exKeys(ex), 'auto', '', true)}</div>
-      <div class="grow" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}><div class="row" style="gap:8px;flex-wrap:wrap"><span class="t">${esc(ex.name)}</span>${i === 0 ? '<span class="chip main">главное</span>' : ''}</div>
+      <div class="grow" ${edit ? '' : `data-act="open-ex" data-id="${id}"`}><div class="row" style="gap:8px;flex-wrap:wrap"><span class="t">${esc(ex.name)}</span>${i === 0 ? '<span class="chip main">главное</span>' : ''}${!edit && st.last && progSug(ex, st.last.e.sets) ? '<span class="chip good">⬆ пора +вес</span>' : ''}</div>
         <div class="s">${ex.sets ? ex.sets + ' ' + plural(ex.sets, 'подход', 'подхода', 'подходов') + ' × ' : ''}${esc(ex.reps || '')}</div>
         ${edit ? '' : `<div class="r2">${st.last ? `Последний: <b>${esc(entryText(st.last.e))}</b>` : 'Ещё не делал'}</div>${st.series.length > 1 ? `<div style="margin-top:5px">${cmpChip(cmpSets(ex, st.series[st.series.length - 2].e.sets, st.series[st.series.length - 1].e.sets))}</div>` : ''}`}</div>
       ${edit ? `<div class="row" style="gap:2px"><button class="icon-btn boxed" data-act="ex-up" data-w="${w.id}" data-i="${i}">↑</button><button class="icon-btn boxed" data-act="ex-down" data-w="${w.id}" data-i="${i}">↓</button><button class="icon-btn boxed" data-act="ex-edit" data-w="${w.id}" data-id="${id}">✎</button></div>`
@@ -1003,12 +1018,22 @@ function itemSets(item, ex) {
     const ww = num(s.w);
     if (ww != null) w = ww;
     let use = ex.mode === 'reps' ? (ww != null ? ww : null) : w;
-    if (use == null && ex.mode !== 'reps') { const p = ls[j] || ls[ls.length - 1]; if (p && p.w != null) use = p.w; }
+    if (use == null && ex.mode !== 'reps') { const sg = progSug(ex, ls); if (sg) use = sg.w; else { const p = ls[j] || ls[ls.length - 1]; if (p && p.w != null) use = p.w; } }
     if (r != null && r > 0) out.push({ w: use, r });
   });
   return out;
 }
 /* починка уже сохранённых тренировок, где вес остался пустым (был только серым) */
+/* цели подходов/повторов по науке (один раз, только если стоят старые значения) */
+function fixTargets(st) {
+  for (const ex of Object.values(st.exercises || {})) {
+    const n = String(ex.name || '').toLowerCase(), r = String(ex.reps || '').replace(/\s/g, '').replace(/[–—]/g, '-');
+    if (/икр/.test(n) && r === '7-9') ex.reps = '12-20';
+    else if (/хаммер/.test(n) && r === '6-8') ex.reps = '8-12';
+    else if (/жим гантел/.test(n) && /(под углом|наклон)/.test(n) && r === '8-10') ex.reps = '8-12';
+    if (/бицепс(?! бедр)|трицепс/i.test(ex.muscle || '') && num(ex.sets) === 2) ex.sets = 3;
+  }
+}
 function repairMissingWeights() {
   let fixed = 0;
   const ss = [...S.sessions].sort((a, b) => a.seq - b.seq);
@@ -1043,15 +1068,17 @@ SCREENS.log = () => {
     const { last, prev } = prevEntryFor(it.exId, editSeq);
     const reps = ex.mode === 'reps';
     const ls = last ? last.e.sets : [];
+    const sug = progSug(ex, ls);
     const st0 = itemState(it);
     h += `<div class="log-ex ${st0}" id="it-${i}"><div class="head"><div class="row"><span class="exnum ${st0}" id="num-${i}" style="${numStyle(it)}">${st0 === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
       <div class="small muted">${esc([(ex.sets ? ex.sets + ' × ' : '') + (ex.reps || ''), ex.muscle].filter(Boolean).join(' · '))}${ex.video ? ` · <a href="${esc(ex.video)}" target="_blank" rel="noopener">▶ видео</a>` : ''}</div></div>
       <button class="icon-btn boxed" data-act="item-menu" data-i="${i}">⋯</button></div>${picsHTML(ex, 'sm')}</div>
       <div class="prev">${last ? `Прошлый раз <span class="faint">(${esc(whenText(last.s))})</span>: <b>${esc(entryText(last.e))}</b>` : '<span class="faint">Раньше не делал</span>'}
       ${prev ? `<div class="small faint" style="margin-top:2px">До этого (${esc(whenText(prev.s))}): ${esc(entryText(prev.e))}</div>` : ''}</div>
+      ${sug ? `<div class="sug">⬆ <b>Пора +${esc(inVal(sug.inc))} кг.</b> В прошлый раз во всех подходах ${sug.hi}+ повторов. Попробуй <b>${esc(inVal(sug.w))} кг × ${sug.lo}</b> и снова дорасти до ${sug.hi} — серым уже подставлено.</div>` : ''}
       ${it.raw && !it.sets.some((s) => s.r !== '') ? `<div class="small faint" style="padding:8px 14px 0">Запись из таблицы: <b>${esc(it.raw)}</b></div>` : ''}
       <div class="sets">${it.sets.map((s, j) => {
-        const ph = setPH(it, j, ls);
+        const ph = setPH(it, j, ls, sug);
         const ok = num(s.r) > 0;
         return `<div class="set ${reps ? 'reps-only' : ''} ${ok ? 'ok' : ''}" id="set-${i}-${j}"><span class="n">${j + 1}</span>
           ${reps ? '' : `<input class="inp" inputmode="decimal" enterkeyhint="next" placeholder="${ph.w != null ? esc(inVal(ph.w)) : 'кг'}" value="${esc(s.w)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="w"><span class="x">×</span>`}
@@ -1102,8 +1129,27 @@ function syncDiaryTrain(date) {
   const mins = S.sessions.filter((x) => x.date === date && x.duration > 0).reduce((a, x) => a + x.duration, 0);
   if (mins > 0) { (S.diary[date] = S.diary[date] || {}).trainMin = mins; }
 }
-function setPH(it, j, ls) {
+function parseRange(t) {
+  const m = String(t || '').match(/(\d+)\s*[-–—]\s*(\d+)/);
+  if (m) return { lo: +m[1], hi: +m[2] };
+  const n = String(t || '').match(/\d+/);
+  return n ? { lo: +n[0], hi: +n[0] } : null;
+}
+// двойная прогрессия: все подходы дошли до верха диапазона — пора прибавить вес
+function progSug(ex, ls) {
+  if (!ex || ex.mode === 'reps' || !ls || !ls.length) return null;
+  const rg = parseRange(ex.reps); if (!rg || !rg.hi) return null;
+  const sets = ls.filter((x) => x.r > 0 && x.w != null);
+  const need = num(ex.sets) || 1;
+  if (sets.length < need || sets.length !== ls.filter((x) => x.r > 0).length) return null;
+  if (!sets.every((x) => x.r >= rg.hi)) return null;
+  const base = Math.max(...sets.map((x) => x.w)); if (!(base > 0)) return null;
+  const inc = base >= 40 ? 2.5 : base >= 15 ? 2 : 1;
+  return { base, inc, w: Math.round((base + inc) * 10) / 10, lo: rg.lo, hi: rg.hi };
+}
+function setPH(it, j, ls, sug) {
   const ph = { ...(ls[j] || ls[ls.length - 1] || {}) };
+  if (sug) { ph.w = sug.w; ph.r = sug.lo; }
   const typedW = wAbove(it, j);
   if (typedW != null) ph.w = typedW;
   // повторы: если в этом подходе пусто — берём из прошлого раза, иначе из подхода выше
@@ -1169,10 +1215,13 @@ TABS.progress = () => {
   if (!any) h += `<div class="empty"><div class="e">📈</div>Здесь появится прогресс по каждому упражнению после первых тренировок.</div>`;
 
   if (S.workouts.length) {
-    const mv = muscleVolume();
-    h += `<div class="section-title">Подходов в неделю по мышцам</div><div class="card tight"><table class="grid"><thead><tr><th>Мышца</th><th>Подходов</th><th>Норма</th><th>Оценка</th></tr></thead><tbody>
-    ${mv.map((m) => `<tr><td>${esc(m.name)}</td><td class="mono">${m.v}</td><td class="faint">${m.lo}–${m.hi}</td><td class="${m.st === 'в норме' ? 'up' : m.st === 'мало' ? '' : 'down'}">${m.st === 'в норме' ? '✓ ' : m.st === 'мало' ? '↓ ' : '↑ '}${m.st}</td></tr>`).join('')}
-    </tbody></table></div><p class="tiny faint" style="margin:0 4px">Считается по программе: подходы за полный круг × ${fmt(num(S.goals.perWeek) || 3, 0)} тренировки в неделю / ${S.workouts.length}. «Плечи» — все дельты вместе.</p>`;
+    const mv = muscleVolume(), fa = muscleVolumeActual();
+    const has = fa.n > 0;
+    const stOf = (v, lo, hi) => (v < lo ? 'мало' : v > hi ? 'много' : 'в норме');
+    const stTd = (st) => `<td class="${st === 'в норме' ? 'up' : st === 'мало' ? '' : 'down'}">${st === 'в норме' ? '✓ ' : st === 'мало' ? '↓ ' : '↑ '}${st}</td>`;
+    h += `<div class="section-title">Подходов по мышцам за 7 дней</div><div class="card tight"><table class="grid"><thead><tr><th>Мышца</th>${has ? '<th>Факт</th>' : ''}<th>План</th><th>Норма</th><th>Оценка</th></tr></thead><tbody>
+    ${mv.map((m) => { const f = fa.tot[m.name] || 0; return `<tr><td>${esc(m.name)}</td>${has ? `<td class="mono"><b>${f}</b></td>` : ''}<td class="mono faint">${m.v}</td><td class="faint">${m.lo}–${m.hi}</td>${stTd(has ? stOf(f, m.lo, m.hi) : m.st)}</tr>`; }).join('')}
+    </tbody></table></div><p class="tiny faint" style="margin:0 4px">${has ? `Факт — рабочие подходы из ${fa.n} ${plural(fa.n, 'тренировки', 'тренировок', 'тренировок')} с ${esc(fmtDate(fa.from))} по сегодня; оценка по факту.` : 'За последние 7 дней тренировок с датой нет — оценка по программе.'} План — подходы за круг × ${fmt(num(S.goals.perWeek) || 3, 0)} трен. в неделю / ${S.workouts.length}. «Плечи» — все дельты вместе. Для роста мышц обычно хватает 10–20 подходов в неделю.</p>`;
   }
   return { title: 'Прогресс', body: h };
 };
@@ -1516,7 +1565,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.8.7';
+const APP_VERSION = '1.9.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1633,7 +1682,7 @@ ACT['set-ok'] = (d) => {
   if (num(s.r) > 0) { // уже записан — снять отметку
     s.r = ''; save(); render(true); return;
   }
-  const ph = setPH(it, +d.j, last ? last.e.sets : []);
+  const ph = setPH(it, +d.j, last ? last.e.sets : [], progSug(ex, last ? last.e.sets : []));
   if (ph.r == null) { toast('Впиши повторы — в прошлый раз этого подхода не было'); return; }
   s.r = String(ph.r);
   if (ex.mode !== 'reps' && (s.w === '' || s.w == null) && ph.w != null) s.w = inVal(ph.w);
@@ -1983,7 +2032,7 @@ document.addEventListener('input', (e) => {
     if (el.dataset.k === 'w') {
       const ls = last ? last.e.sets : [];
       document.querySelectorAll(`#it-${el.dataset.i} input[data-k="w"]`).forEach((inp) => {
-        const j = +inp.dataset.j; const tw = wAbove(it, j); const p = ls[j] || ls[ls.length - 1] || {};
+        const j = +inp.dataset.j; const tw = wAbove(it, j); const sg = progSug(ex, ls); const p = sg ? { w: sg.w } : ls[j] || ls[ls.length - 1] || {};
         inp.placeholder = tw != null ? inVal(tw) : p.w != null ? inVal(p.w) : 'кг';
       });
     }
@@ -2123,7 +2172,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 4;
+  fixVideos(st); st.vfix1 = 4; fixTargets(st); st.tfix1 = 1;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2483,6 +2532,7 @@ function fixVideos(st) {
 /* ================= boot ================= */
 if ((S.vfix1 || 0) < 4) { fixVideos(S); S.vfix1 = 4; save(); }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
+if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
 if (S.draft && !S.draft.pausedAt) UI.stack = [{ type: 'log' }];
 render();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
