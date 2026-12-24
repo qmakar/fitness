@@ -290,7 +290,25 @@ function parseNotation(raw, mode) {
 function e1rm(sets) { let m = 0; for (const s of sets || []) if (s.w > 0 && s.r > 0) m = Math.max(m, s.w * (1 + s.r / 30)); return m; }
 const totalReps = (sets) => (sets || []).reduce((a, s) => a + (s.r > 0 ? s.r : 0), 0);
 const volume = (sets) => (sets || []).reduce((a, s) => a + (s.w > 0 && s.r > 0 ? s.w * s.r : 0), 0);
+/* гравитрон: в поле пишется противовес, рабочий вес = свой вес − противовес (меньше противовес — лучше) */
+const isAssist = (ex) => !!ex && ex.mode === 'assist';
+function bwNow() { const a = autoWeight(); return a ? a.v : num(S.goals && S.goals.weight) || null; }
+function effSets(ex, ss) {
+  if (!isAssist(ex) || !ss) return ss;
+  const b = bwNow() || 80;
+  return ss.map((x) => ({ ...x, w: Math.max(0, Math.round((b - (x.w || 0)) * 10) / 10) }));
+}
+function assistHint(it, ex, j, ph) {
+  const b = bwNow();
+  const typed = num(it.sets[j].w);
+  const cw = typed != null ? typed : ph && ph.w != null ? ph.w : 0;
+  if (!b) return `<span class="faint">впиши свой вес в Дневнике — тогда посчитаю рабочий вес</span>`;
+  const eff = Math.max(0, Math.round((b - cw) * 10) / 10);
+  return `<span class="${typed != null ? '' : 'faint'}">${cw > 0 ? `свой вес ${inVal(b)} − противовес ${inVal(cw)} = <b>${inVal(eff)} кг</b>` : `без противовеса: <b>${inVal(b)} кг</b> — свой вес 💪`}</span>`;
+}
+const setHint = (it, ex, j, ph) => (barOf(ex) ? barHint(it, ex, j, ph) : isAssist(ex) ? assistHint(it, ex, j, ph) : '');
 function metricOf(ex, sets) {
+  if (isAssist(ex)) sets = effSets(ex, sets);
   if (!sets || !sets.length) return null;
   if (ex && ex.mode === 'reps') { const t = totalReps(sets); return t || null; }
   // объём: сумма «вес × повторы» по всем подходам — +1 повтор в любом подходе уже прогресс
@@ -305,11 +323,14 @@ const epleyAll = (ss) => (ss || []).reduce((a, x) => a + (x.w > 0 && x.r > 0 ? x
 function cmpSets(ex, prev, cur) {
   if (!prev || !prev.length || !cur || !cur.length) return null;
   const reps = ex && ex.mode === 'reps';
+  const asst = isAssist(ex), rawP = prev, rawC = cur;
+  if (asst) { prev = effSets(ex, prev); cur = effSets(ex, cur); }
   const maxW = (ss) => Math.max(0, ...ss.map((x) => x.w || 0));
   const dW = r2(maxW(cur) - maxW(prev)), dR = totalReps(cur) - totalReps(prev), dS = cur.length - prev.length;
   const sg = (n) => (n > 0 ? '+' : '−');
   const parts = [];
-  if (!reps && dW) parts.push(`${sg(dW)}${fmt(Math.abs(dW), 2)} кг`);
+  if (asst) { const mx = (ss) => Math.max(0, ...ss.map((x) => x.w || 0)); const dc = r2(mx(rawC) - mx(rawP)); if (dc) parts.push(`${sg(dc)}${fmt(Math.abs(dc), 2)} кг противовеса`); }
+  else if (!reps && dW) parts.push(`${sg(dW)}${fmt(Math.abs(dW), 2)} кг`);
   if (dS) parts.push(`${sg(dS)}${Math.abs(dS)} ${plural(Math.abs(dS), 'подход', 'подхода', 'подходов')}`);
   if (dR) parts.push(`${sg(dR)}${Math.abs(dR)} ${plural(Math.abs(dR), 'повтор', 'повтора', 'повторов')}`);
   const vol = reps ? (totalReps(prev) ? totalReps(cur) / totalReps(prev) - 1 : null) : (volume(prev) ? volume(cur) / volume(prev) - 1 : null);
@@ -338,8 +359,10 @@ function setsExpr(ss, kind) {
 function bestOf(ss) { let b = null, m = 0; for (const x of ss) if (x.w > 0 && x.r > 0) { const v = x.w * (1 + x.r / 30); if (v > m) { m = v; b = x; } } return b; }
 function formulaHTML(ex, prev, cur) {
   if (!prev || !cur || !prev.length || !cur.length) return '';
+  const asstNote = isAssist(ex) ? `<div class="fsub" style="margin-bottom:6px">Гравитрон: вес в формулах — рабочий, свой вес ${inVal(bwNow() || 80)} − противовес.</div>` : '';
+  prev = effSets(ex, prev); cur = effSets(ex, cur);
   const reps = ex && ex.mode === 'reps';
-  let h = '<details class="formula"><summary>ⓘ Как считается</summary>';
+  let h = '<details class="formula"><summary>ⓘ Как считается</summary>' + asstNote;
   if (reps) {
     const a = totalReps(prev), b = totalReps(cur);
     h += `<div class="fblk"><div class="fh">Повторы за тренировку</div><div class="fm">было: ${setsExpr(prev)} = <b>${a}</b></div><div class="fm">стало: ${setsExpr(cur)} = <b>${b}</b></div><div class="fm">${b} ÷ ${a} − 1 = <b>${pctTxt(a ? b / a - 1 : null)}</b></div></div>`;
@@ -1073,16 +1096,17 @@ SCREENS.log = () => {
     h += `<div class="log-ex ${st0}" id="it-${i}"><div class="head"><div class="row"><span class="exnum ${st0}" id="num-${i}" style="${numStyle(it)}">${st0 === 'done' ? '✓' : i + 1}</span>${thumbHTML(ex, 'sm')}<div class="grow"><div class="name">${esc(ex.name)}</div>
       <div class="small muted">${esc([(ex.sets ? ex.sets + ' × ' : '') + (ex.reps || ''), ex.muscle].filter(Boolean).join(' · '))}${ex.video ? ` · <a href="${esc(ex.video)}" target="_blank" rel="noopener">▶ видео</a>` : ''}</div></div>
       <button class="icon-btn boxed" data-act="item-menu" data-i="${i}">⋯</button></div>${picsHTML(ex, 'sm')}</div>
-      ${sug ? `<div class="sug">⬆ <b>Пора +${esc(inVal(sug.inc))} кг.</b> В прошлый раз во всех подходах ${sug.hi}+ повторов. Попробуй <b>${esc(inVal(sug.w))} кг × ${sug.lo}</b> и снова дорасти до ${sug.hi} — серым уже подставлено.</div>` : ''}
+      ${sug && sug.assist ? `<div class="sug">⬆ <b>Пора −${esc(inVal(sug.inc))} кг противовеса.</b> В прошлый раз во всех подходах ${sug.hi}+ повторов. Попробуй противовес <b>${esc(inVal(sug.w))} кг × ${sug.lo}</b>${sug.w <= 0 ? ' — это уже свой вес!' : ''} — серым уже подставлено.</div>` : ''}
+      ${sug && !sug.assist ? `<div class="sug">⬆ <b>Пора +${esc(inVal(sug.inc))} кг.</b> В прошлый раз во всех подходах ${sug.hi}+ повторов. Попробуй <b>${esc(inVal(sug.w))} кг × ${sug.lo}</b> и снова дорасти до ${sug.hi} — серым уже подставлено.</div>` : ''}
       <div class="goal" id="goal-${i}">${goalLine(it, ex, ls)}</div>
       ${it.raw && !it.sets.some((s) => s.r !== '') ? `<div class="small faint" style="padding:8px 14px 0">Запись из таблицы: <b>${esc(it.raw)}</b></div>` : ''}
       <div class="sets">${it.sets.map((s, j) => {
         const ph = setPH(it, j, ls, sug);
         const ok = num(s.r) > 0;
         return `<div class="set ${reps ? 'reps-only' : ''} ${ok ? 'ok' : ''}" id="set-${i}-${j}"><span class="n">${j + 1}</span>
-          ${reps ? '' : `<input class="inp" inputmode="decimal" enterkeyhint="next" placeholder="${ph.w != null ? esc(inVal(toPl(ex, ph.w))) : barOf(ex) ? 'блины' : 'кг'}" value="${esc(s.w)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="w"><span class="x">×</span>`}
+          ${reps ? '' : `<input class="inp" inputmode="decimal" enterkeyhint="next" placeholder="${ph.w != null ? esc(inVal(toPl(ex, ph.w))) : barOf(ex) ? 'блины' : isAssist(ex) ? '0' : 'кг'}" value="${esc(s.w)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="w"><span class="x">×</span>`}
           <input class="inp" inputmode="numeric" enterkeyhint="next" placeholder="${ph.r != null ? esc(ph.r) : 'повт'}" value="${esc(s.r)}" data-bind="set" data-i="${i}" data-j="${j}" data-k="r">
-          <button class="okbtn" data-act="set-ok" data-i="${i}" data-j="${j}" aria-label="Подход сделан">✓</button></div>${barOf(ex) ? `<div class="barhint" id="bh-${i}-${j}">${barHint(it, ex, j, ph)}</div>` : ''}`;
+          <button class="okbtn" data-act="set-ok" data-i="${i}" data-j="${j}" aria-label="Подход сделан">✓</button></div>${barOf(ex) || isAssist(ex) ? `<div class="barhint" id="bh-${i}-${j}">${setHint(it, ex, j, ph)}</div>` : ''}`;
       }).join('')}</div>
       <div class="log-foot"><button class="btn sm" data-act="set-add" data-i="${i}">+ Подход</button>${it.sets.length > 1 ? `<button class="btn sm" data-act="set-del" data-i="${i}" data-j="${it.sets.length - 1}">− Подход</button>` : ''}${last && last.e.sets.length ? `<button class="btn sm" data-act="copy-last" data-i="${i}">↺ Как в прошлый раз</button>` : ''}</div>
       <div class="delta" id="delta-${i}">${deltaLine(it, ex, last)}</div></div>`;
@@ -1114,7 +1138,7 @@ function sessCompare(pairs) {
     const c = cmpSets(ex, ref, cur); if (!c || c.vol == null || !isFinite(c.vol)) continue;
     n++; sum += c.vol;
     if (c.vol > 0.0005) up++; else if (c.vol < -0.0005) down++; else same++;
-    if (ex.mode !== 'reps') { tv += volume(cur); pv += volume(ref); }
+    if (ex.mode !== 'reps') { tv += volume(effSets(ex, cur)); pv += volume(effSets(ex, ref)); }
   }
   return { n, avg: n ? sum / n : null, up, down, same, tv, pv, ton: pv ? tv / pv - 1 : null };
 }
@@ -1179,6 +1203,7 @@ function progSug(ex, ls) {
   if (sets.length < need || sets.length !== ls.filter((x) => x.r > 0).length) return null;
   if (!sets.every((x) => x.r >= rg.hi)) return null;
   const base = Math.max(...sets.map((x) => x.w)); if (!(base > 0)) return null;
+  if (isAssist(ex)) { const dec = Math.min(base, base >= 10 ? 5 : 2.5); return { base, inc: dec, w: Math.round((base - dec) * 10) / 10, lo: rg.lo, hi: rg.hi, assist: true }; }
   const inc = base >= 40 ? 2.5 : base >= 15 ? 2 : 1;
   return { base, inc, w: Math.round((base + inc) * 10) / 10, lo: rg.lo, hi: rg.hi };
 }
@@ -1190,6 +1215,12 @@ function goalLine(it, ex, ls) {
   const cur = itemSets(it, ex);
   const top = cur.filter((x) => x.r >= rg.hi).length;
   const base = Math.max(0, ...cur.map((x) => x.w || 0), ...(ls || []).map((x) => x.w || 0));
+  if (isAssist(ex)) {
+    const dec = Math.min(base, base >= 10 ? 5 : 2.5), cnt = cur.filter((x) => x.r >= rg.hi).length;
+    if (!base) return `🎯 Свой вес! Цель: <b>${rg.hi}+</b> повторов во всех ${need} подходах · сейчас ${cnt} из ${need}`;
+    if (cur.length >= need && cnt >= need) return `<span class="ok">✓ Все подходы на ${rg.hi}+ — в следующий раз приложение предложит −${inVal(dec)} кг противовеса</span>`;
+    return `🎯 Цель: <b>${rg.hi}+</b> повторов во всех ${need} ${plural(need, 'подходе', 'подходах', 'подходах')}, потом −${inVal(dec)} кг противовеса · сейчас ${cnt} из ${need}`;
+  }
   const inc = base >= 40 ? 2.5 : base >= 15 ? 2 : 1;
   if (cur.length >= need && top >= need) return `<span class="ok">✓ Все подходы на ${rg.hi}+ — в следующий раз приложение предложит +${inVal(inc)} кг</span>`;
   return `🎯 Цель: <b>${rg.hi}+</b> повторов во всех ${need} ${plural(need, 'подходе', 'подходах', 'подходах')}, потом +${inVal(inc)} кг · сейчас ${top} из ${need}`;
@@ -1307,7 +1338,7 @@ SCREENS.exercise = (scr) => {
   const prevM = st.series.length > 1 ? st.series[st.series.length - 2].m : null;
   const pctV = (x) => (x != null ? (x > 0.0005 ? '▲' : x < -0.0005 ? '▼' : '') + fmt(Math.abs(x * 100), 1) + '%' : '—');
   const sl = st.series, cc = sl.length > 1 ? cmpSets(ex, sl[sl.length - 2].e.sets, sl[sl.length - 1].e.sets) : null;
-  const lastS = sl.length ? sl[sl.length - 1].e.sets.filter((x) => x.w > 0 && x.r > 0) : [];
+  const lastS = sl.length ? effSets(ex, sl[sl.length - 1].e.sets).filter((x) => x.w > 0 && x.r > 0) : [];
   const strNow = lastS.length ? epleyAll(lastS) / lastS.length : 0;
   if (cc) h += `<div class="card"><div class="eyebrow">К прошлому разу</div><div class="row" style="gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">${bigPct(ex, cc)}<div class="grow">${cmpChip(cc)}</div></div>
     <div class="small muted" style="margin-top:10px">${esc(entryText(sl[sl.length - 2].e))} → <b style="color:var(--text)">${esc(entryText(sl[sl.length - 1].e))}</b></div>
@@ -1631,7 +1662,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.11.1';
+const APP_VERSION = '1.12.0';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -1973,7 +2004,7 @@ function exerciseForm(title, ex = {}, extra = []) {
     { key: 'name', label: 'Название' }, { key: 'muscle', label: 'Мышцы', ph: 'Грудь, Спина, Бицепс…' },
     { key: 'sets', label: 'Подходов', type: 'num', ph: '3' }, { key: 'reps', label: 'Повторы (цель)', ph: '8-12' },
     { key: 'bar', label: 'Вес грифа, кг — если записываешь только блины', type: 'num', ph: 'нет (пиши общий вес)' },
-    { key: 'mode', label: 'Как считать прогресс', type: 'select', options: [{ value: 'weight', label: 'По весу и повторам' }, { value: 'reps', label: 'Только повторы (пресс, гравитрон, подтягивания)' }] },
+    { key: 'mode', label: 'Как считать прогресс', type: 'select', options: [{ value: 'weight', label: 'По весу и повторам' }, { value: 'reps', label: 'Только повторы (пресс, гравитрон, подтягивания)' }, { value: 'assist', label: 'Гравитрон: пишу противовес (меньше — лучше)' }] },
     { key: 'img', label: 'Картинка (начало и конец движения)', type: 'select', options: [
       { value: '', label: 'Автоматически' + (ex.name && imgRule({ name: ex.name }) ? ': ' + imgRule({ name: ex.name })[2] : '') },
       ...IMG_LIST.slice().sort((a, b) => a[2].localeCompare(b[2], 'ru')).map((r) => ({ value: r[1], label: r[2] })),
@@ -2122,9 +2153,9 @@ document.addEventListener('input', (e) => {
         inp.placeholder = tw != null ? inVal(toPl(ex, tw)) : p.w != null ? inVal(toPl(ex, p.w)) : barOf(ex) ? 'блины' : 'кг';
       });
     }
-    if (barOf(ex)) {
+    if (barOf(ex) || isAssist(ex)) {
       const ls2 = last ? last.e.sets : [], sg2 = progSug(ex, ls2);
-      it.sets.forEach((_, j) => { const bh = document.getElementById(`bh-${el.dataset.i}-${j}`); if (bh) bh.innerHTML = barHint(it, ex, j, setPH(it, j, ls2, sg2)); });
+      it.sets.forEach((_, j) => { const bh = document.getElementById(`bh-${el.dataset.i}-${j}`); if (bh) bh.innerHTML = setHint(it, ex, j, setPH(it, j, ls2, sg2)); });
     }
     saveSoon();
   } else if (b === 'diary') {
@@ -2262,7 +2293,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 7; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; fixTargets(st); st.tfix1 = 1;
+  fixVideos(st); st.vfix1 = 7; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; for (const ex of Object.values(st.exercises || {})) if (/гравитрон|подтягиван/i.test(ex.name || '')) ex.mode = 'assist'; st.afix1 = 1; fixTargets(st); st.tfix1 = 1;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2638,6 +2669,10 @@ if (!S.cfix1) { // ролик для пресса → подъём ног в у�
     break;
   }
   S.cfix1 = 1; save();
+}
+if (!S.afix1) { // гравитрон: брусья и подтягивания — противовес
+  for (const ex of Object.values(S.exercises)) if (/гравитрон|подтягиван/i.test(ex.name || '') && ex.mode !== 'assist') ex.mode = 'assist';
+  S.afix1 = 1; save();
 }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
