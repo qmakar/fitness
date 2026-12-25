@@ -69,12 +69,14 @@
 <nav id="tabs" class="glass">
   <button data-tab="map" class="on"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span>Карта</span></button>
   <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Список</span></button>
+  <button data-tab="trips"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5"/></svg><span>Маршруты</span></button>
   <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Статистика</span></button>
   <button data-tab="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Ещё</span></button>
 </nav>
 
 <!-- Полноэкранные страницы -->
 <section id="page-list" class="page hidden"><div class="page-in" id="listBody"></div></section>
+<section id="page-trips" class="page hidden"><div class="page-in" id="tripsBody"></div></section>
 <section id="page-stats" class="page hidden"><div class="page-in" id="statsBody"></div></section>
 <section id="page-more" class="page hidden"><div class="page-in" id="moreBody"></div></section>
 
@@ -106,5 +108,6 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
 <script src="app.js"></script>
+<script src="trips.js"></script>
 </body>
 </html>

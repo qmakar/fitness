@@ -57,11 +57,11 @@ const MON_N = ['Январь', 'Февраль', 'Март', 'Апрель', 'М
 
 /* ---------------- Состояние ---------------- */
 let S = load();
-function blank() { return { countries: {}, regions: {}, places: [], settings: { palette: 'world', globe: true, pv: 2 } }; }
+function blank() { return { countries: {}, regions: {}, places: [], trips: [], settings: { palette: 'world', globe: true, pv: 2 } }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.countries) { s.regions ||= {}; s.places ||= []; s.settings = { ...blank().settings, ...(s.settings || {}) }; if (!PALETTES[s.settings.palette] || s.settings.pv !== 2) { s.settings.palette = 'world'; s.settings.pv = 2; } return s; }
+    if (s && s.countries) { s.regions ||= {}; s.places ||= []; s.trips ||= []; s.settings = { ...blank().settings, ...(s.settings || {}) }; if (!PALETTES[s.settings.palette] || s.settings.pv !== 2) { s.settings.palette = 'world'; s.settings.pv = 2; } return s; }
   } catch (e) { }
   return blank();
 }
@@ -287,6 +287,7 @@ function applyCountries() {
     else if (c?.s === 'lived') { col = colorOf(id); glow = '#ffd98a'; }
     else if (c?.s === 'want') { col = '#2a3560'; glow = '#9fb4ff'; }
     else if (Object.values(S.regions).some(r => r.c === id)) col = colorOf(id);
+    if (document.body.classList.contains('playing')) { col = c && (c.s === 'visited' || c.s === 'lived') ? mix(colorOf(id), LAND, 0.22) : null; glow = null; }
     const full = col;
     if (regionsView() && mode === 'world' && col && c?.s !== 'want') { col = mix(colorOf(id), LAND, 0.16); glow = null; }
     if (mode === 'country' && id === activeCountry) { col = '#232b44'; glow = null; }
@@ -763,11 +764,14 @@ $('#fab').onclick = () => {
   if (map.getZoom() < 3) map.easeTo({ zoom: 3.5 });
 };
 function pinOff() { $('#pinMode').classList.add('hidden'); $('#fab').classList.remove('hidden'); $('#btnLocate').classList.remove('hidden'); $('#tabs').classList.remove('hidden'); }
-$('#pinCancel').onclick = pinOff;
+let pinPick = null;
+$('#pinCancel').onclick = () => { pinOff(); if (pinPick) { const f = pinPick; pinPick = null; f(null); } };
 $('#pinOk').onclick = () => {
   const r = $('#map').getBoundingClientRect();
   const ll = map.unproject([r.width / 2, r.height / 2]);
-  pinOff(); addPlaceAt(ll.lng, ll.lat);
+  pinOff();
+  if (pinPick) { const f = pinPick; pinPick = null; return f(ll.lng, ll.lat); }
+  addPlaceAt(ll.lng, ll.lat);
 };
 $('#btnLocate').onclick = () => {
   S.settings.globe = !S.settings.globe; save();
@@ -786,18 +790,18 @@ function closeModal() { $('#modal').classList.add('hidden'); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* ---------------- Поиск ---------------- */
-let searchCountry = null;
-async function openSearch(onlyCountry = null) {
-  searchCountry = onlyCountry;
+let searchCountry = null, searchPick = null;
+async function openSearch(onlyCountry = null, pick = null) {
+  searchCountry = onlyCountry; searchPick = pick;
   $('#search').classList.remove('hidden');
   const inp = $('#searchInput');
-  inp.value = ''; inp.placeholder = onlyCountry ? `Город в стране: ${cname(onlyCountry)}` : 'Страна, город или место';
+  inp.value = ''; inp.placeholder = pick ? 'Город или место для маршрута' : onlyCountry ? `Город в стране: ${cname(onlyCountry)}` : 'Страна, город или место';
   setTimeout(() => inp.focus(), 50);
   renderSearch('');
   if (!CITIES) { CITIES = await fetch('data/cities.json').then(r => r.json()).catch(() => []); renderSearch(inp.value); }
 }
 $('#btnSearch').onclick = () => openSearch();
-$('#searchClose').onclick = () => $('#search').classList.add('hidden');
+$('#searchClose').onclick = () => { $('#search').classList.add('hidden'); searchPick = null; };
 $('#searchInput').addEventListener('input', e => renderSearch(e.target.value));
 $('#searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') onlineSearch(e.target.value); });
 const norm = s => (s || '').toLowerCase().replace(/ё/g, 'е');
@@ -811,7 +815,7 @@ function renderSearch(q) {
     } else html = `<div class="empty"><div class="big">🔎</div>Начните вводить название.<br>Если места нет в списке — нажмите «Найти в интернете»<br>или зажмите палец на карте.</div>`;
     out.innerHTML = html; bindSearch(); return;
   }
-  if (!searchCountry) {
+  if (!searchCountry && !searchPick) {
     const cs = Object.entries(META).filter(([id, m]) => norm(m.n).includes(q) || norm(m.en).includes(q))
       .sort((a, b) => (norm(a[1].n).startsWith(q) ? 0 : 1) - (norm(b[1].n).startsWith(q) ? 0 : 1)).slice(0, 8);
     if (cs.length) html += `<div class="sr-h">Страны</div>` + cs.map(([id, m]) => `<div class="sr" data-country="${id}"><div class="flag">${flag(id)}</div><div class="row-main"><div class="row-t">${esc(m.n)}</div><div class="row-s">${esc(m.c)}</div></div>${isVisited(id) ? '<span class="ok">✓</span>' : ''}</div>`).join('');
@@ -832,7 +836,9 @@ function bindSearch() {
   const out = $('#searchResults');
   out.querySelectorAll('[data-country]').forEach(el => el.onclick = () => { $('#search').classList.add('hidden'); goTab('map'); if (mode === 'country') exitCountry(); openCountry(el.dataset.country); });
   out.querySelectorAll('[data-city]').forEach(el => el.onclick = () => {
-    const c = CITIES[+el.dataset.city]; $('#search').classList.add('hidden'); goTab('map');
+    const c = CITIES[+el.dataset.city]; $('#search').classList.add('hidden');
+    if (searchPick) { const f = searchPick; searchPick = null; return f({ n: c[0], c: c[1], lat: c[2], lon: c[3] }); }
+    goTab('map');
     const ex = S.places.find(p => p.k === 'city' && p.n === c[0] && p.c === c[1]);
     if (ex) { map.flyTo({ center: [ex.lon, ex.lat], zoom: 6 }); return placeSheet(ex); }
     showPreview({ n: c[0], c: c[1], lat: c[2], lon: c[3], k: 'city', pop: c[4] });
@@ -855,7 +861,9 @@ async function onlineSearch(q) {
       const r = res[+el.dataset.on], lat = +r.lat, lon = +r.lon;
       const isCity = ['city', 'town', 'village', 'hamlet'].includes(r.addresstype || r.type);
       let c = (r.address?.country_code || '').toUpperCase(); if (!META[c]) c = countryAt(lon, lat);
-      $('#search').classList.add('hidden'); goTab('map');
+      $('#search').classList.add('hidden');
+      if (searchPick) { const f = searchPick; searchPick = null; return f({ n: r.name || r.display_name.split(',')[0], c, lat, lon }); }
+      goTab('map');
       showPreview({ n: r.name || r.display_name.split(',')[0], c, lat, lon, k: isCity ? 'city' : 'place' });
     });
   } catch (e) { box.innerHTML = `<div class="sr-h">Нет связи с интернетом</div>`; }
@@ -865,11 +873,12 @@ async function onlineSearch(q) {
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => goTab(b.dataset.tab));
 function goTab(t) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  ['list', 'stats', 'more'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== t));
+  ['list', 'trips', 'stats', 'more'].forEach(p => $('#page-' + p).classList.toggle('hidden', p !== t));
   if (t !== 'map') closeSheet();
   if (t === 'list') renderList();
   if (t === 'stats') renderStats();
   if (t === 'more') renderMore();
+  if (t === 'trips') renderTrips();
 }
 $('#hudMain').onclick = () => goTab('stats');
 
@@ -966,6 +975,7 @@ function renderStats() {
   if (regRank.length) html += `<h2 class="sec">Изучено регионов</h2><div class="card">${regRank.map(r => `<div class="rank"><div class="flag">${flag(r.id)}</div><div class="rank-m"><div class="rank-t">${esc(cname(r.id))}<span>${r.n} / ${r.t}</span></div><div class="mini-bar"><i style="width:${r.n / r.t * 100}%"></i></div></div></div>`).join('')}</div>`;
   if (tl.length) html += `<h2 class="sec">Хронология</h2><div class="card"><div class="tl">${tl.slice(0, 60).map(e => { const [y, m] = e.ym.split('-').map(Number); return `<div class="tl-i"><div class="tl-d">${MON_N[m - 1]} ${y}</div><div class="tl-t">${flag(e.c)} ${esc(cname(e.c))}</div>${e.items.size ? `<div class="tl-s">${esc([...e.items].join(', '))}</div>` : ''}</div>`; }).join('')}</div></div>`;
   if (!s.ids.length) html += `<div class="empty"><div class="big">✨</div>Отметьте первые страны на карте —<br>здесь появится ваша статистика.</div>`;
+  if ((S.trips || []).length) html += tripStatsHtml();
   html += `<div style="margin-top:22px"><button class="btn primary block" id="shareCard">${IC.img} Поделиться карточкой</button></div>`;
   $('#statsBody').innerHTML = html;
   $('#shareCard').onclick = shareCard;
@@ -1006,7 +1016,7 @@ $('#fileInput').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (!d.countries) throw 0;
     if (!confirm(`Загрузить копию? Стран: ${Object.keys(d.countries).length}, мест: ${(d.places || []).length}. Текущие данные будут заменены.`)) return;
-    S = { countries: d.countries, regions: d.regions || {}, places: d.places || [], settings: { ...S.settings, ...(d.settings || {}) } };
+    S = { countries: d.countries, regions: d.regions || {}, places: d.places || [], trips: d.trips || [], settings: { ...S.settings, ...(d.settings || {}) } };
     save(); applyCountries(); renderPlaces(); refreshVisitedRegions(); renderMore(); toast('✅ Копия загружена');
   } catch (err) { toast('Не удалось прочитать файл'); }
 };
