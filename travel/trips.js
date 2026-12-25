@@ -247,11 +247,12 @@ async function playTrip(t) {
   stopPlay();
   goTab('map'); closeSheet(); if (mode === 'country') exitCountry();
   document.body.classList.add('playing'); applyCountries();
-  const legs = t.legs.map(l => { const cs = l.mode === 'plane' ? l.coords : chaikin(l.coords, 3), cum = [0]; for (let i = 1; i < cs.length; i++) cum.push(cum[i - 1] + hav(cs[i - 1], cs[i])); const mc = cs.map(([x, y]) => [x / 360, Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, y)) * D2R / 2)) / (2 * Math.PI)]), mcum = [0];
+  const legs = t.legs.map(l => { const cs = l.mode === 'plane' ? l.coords : chaikin(simplify(l.coords, 0.0015), 4), cum = [0]; for (let i = 1; i < cs.length; i++) cum.push(cum[i - 1] + hav(cs[i - 1], cs[i])); const mc = cs.map(([x, y]) => [x / 360, Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, y)) * D2R / 2)) / (2 * Math.PI)]), mcum = [0];
     for (let i = 1; i < mc.length; i++) mcum.push(mcum[i - 1] + Math.hypot(mc[i][0] - mc[i - 1][0], mc[i][1] - mc[i - 1][1]));
     return { ...l, coords: cs, cum, len: cum[cum.length - 1] || 1, mcum, mlen: mcum[mcum.length - 1] || 1, dur: legDur(l), z: legZoom(l) }; });
   PL = { t, legs, leg: 0, phase: 'move', clock: 0, speed: S.settings.tripSpeed || 1, paused: false, last: performance.now(), markers: [], done: [], head: 0, globe: S.settings.globe };
   if (S.settings.globe) map.setProjection({ type: 'mercator' });
+  ['lakes', 'lakes-line'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'visible'));
   // нарисованный рельеф: цвет по высоте + тени гор (только суша; море остаётся тёмным)
   map.addSource('trip-dem', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 10, tiles: DEM });
   map.addSource('trip-dem2', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 10, tiles: DEM });
@@ -329,7 +330,9 @@ function startLeg() {
 }
 function posAt(l, f) {
   const d = f * l.len, cs = l.coords, cum = l.cum;
-  let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+  let lo = 1, hi = cum.length - 1;  // двоичный поиск — быстро даже на тысячах точек
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < d) lo = mid + 1; else hi = mid; }
+  const i = lo;
   const seg = cum[i] - cum[i - 1] || 1, t = Math.max(0, Math.min(1, (d - cum[i - 1]) / seg));
   return { p: [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * t, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * t], i };
 }
@@ -360,11 +363,12 @@ function tick(now) {
       const x = Math.min(1, PL.clock / l.dur), f = x * x * (3 - 2 * x);  // мягкий разгон и торможение
       const q = posAt(l, f);
       PL.veh.setLngLat(q.p);
-      // поворот по дороге: смотрим на точку маршрута ~26 px впереди и плавно доворачиваем — мелкие изгибы не дёргают картинку
-      const vb = PL.vehEl.querySelector('.vbody'), pa = map.project(q.p);
-      let fa = f, pb = pa;
-      for (let k = 0; k < 40 && fa < 1; k++) { fa = Math.min(1, fa + 0.004 + 0.002 * k); pb = map.project(posAt(l, fa).p); if (Math.hypot(pb.x - pa.x, pb.y - pa.y) > 40) break; }
-      if (Math.hypot(pb.x - pa.x, pb.y - pa.y) > 2) PL.head = lerpAng(PL.head, Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * R2D, 1 - Math.exp(-dt * (l.mode === 'plane' ? 4 : 3)));
+      // поворот по дороге: точка маршрута ~70 px впереди (переводим пиксели в километры по текущему масштабу), очень мягкий доворот
+      const vb = PL.vehEl.querySelector('.vbody');
+      const kmPx = 40075 * Math.cos(q.p[1] * D2R) / (512 * 2 ** map.getZoom());
+      const fa = Math.min(1, f + 70 * kmPx / l.len), ahead = posAt(l, fa).p;
+      const pa = map.project(q.p), pb = map.project(ahead);
+      if (Math.hypot(pb.x - pa.x, pb.y - pa.y) > 3) PL.head = lerpAng(PL.head, Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * R2D, 1 - Math.exp(-dt * (l.mode === 'plane' ? 2.5 : 1.8)));
       if (l.mode === 'walk') vb.style.transform = '';
       else if (l.mode === 'plane') {  // на высоте самолёт крупнее, тень дальше
         const alt = Math.sin(Math.PI * f);
@@ -373,8 +377,8 @@ function tick(now) {
       } else vb.style.transform = `rotate(${PL.head}deg)`;
       // камера: центр — транспорт, масштаб плавно тянется к нужному для участка (на перелёте — к середине пути отдаляется)
       // масштаб меняется только при смене участка и потом стоит на месте — так рельеф не перерисовывается каждый кадр
-      const z0 = map.getZoom(), z = Math.abs(l.z - z0) < 0.02 ? l.z : z0 + (l.z - z0) * (1 - Math.exp(-dt * 1.8));
-      const k = 1 - Math.exp(-dt * 2.4);  // камера мягко догоняет транспорт, а не прилипает к нему
+      const z0 = map.getZoom(), z = Math.abs(l.z - z0) < 0.02 ? l.z : z0 + (l.z - z0) * (1 - Math.exp(-dt * 1.1));
+      const k = 1 - Math.exp(-dt * 1.5);  // камера мягко догоняет транспорт, а не прилипает к нему
       PL.cam = PL.cam ? [PL.cam[0] + (q.p[0] - PL.cam[0]) * k, PL.cam[1] + (q.p[1] - PL.cam[1]) * k] : q.p;
       map.jumpTo({ center: PL.cam, zoom: z });
       updateTrail(f);
@@ -400,6 +404,7 @@ function stopPlay() {
   ['trip-cur', 'trip-cur-glow', 'trip-trail', 'trip-trail-glow', 'trip-next', 'trip-hill', 'trip-relief'].forEach(id => map.getLayer(id) && map.removeLayer(id));
   ['trip-cur', 'trip-trail', 'trip-next', 'trip-dem', 'trip-dem2'].forEach(id => map.getSource(id) && map.removeSource(id));
   if (PL.globe) map.setProjection({ type: 'globe' });
+  ['lakes', 'lakes-line'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'));
   $('#player')?.remove(); document.body.classList.remove('playing');
   PL = null; applyCountries();
 }
