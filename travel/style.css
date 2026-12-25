@@ -348,18 +348,20 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 .pl-b { width: 44px; height: 44px; border-radius: 14px; background: rgba(255,255,255,.08); font-size: 16px; font-weight: 750; }
 .pl-b.big { width: 54px; background: var(--grad); color: #fff; font-size: 18px; }
 .pl-km { flex: 1; text-align: right; color: var(--dim); font-size: 13px; font-weight: 600; }
-.veh { position: relative; width: 44px; height: 44px; pointer-events: none; }
-.veh b { position: absolute; inset: 8px; border-radius: 50%; opacity: .45; filter: blur(8px); }
-.veh span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.6)); }
-.veh[data-m="plane"] span { font-size: 32px; }
-.tstop { display: flex; flex-direction: column; align-items: center; pointer-events: none; transform: translateY(8px); }
-.tstop i { width: 10px; height: 10px; border-radius: 50%; background: #3a4468; border: 2px solid rgba(255,255,255,.6); transition: all .3s; }
-.tstop span { margin-top: 4px; font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.55); text-shadow: 0 1px 4px #000, 0 0 8px #000; white-space: nowrap; transition: all .3s; }
-.tstop.seen i { background: #ff5fa2; border-color: #fff; box-shadow: 0 0 10px #ff5fa2; }
-.tstop.seen span { color: #fff; }
-.tstop.pop span { transform: scale(1.35); }
+.veh { position: relative; width: 40px; height: 64px; pointer-events: none; }
+.veh b { position: absolute; left: 4px; right: 4px; top: 14px; bottom: 14px; border-radius: 50%; opacity: .55; filter: blur(10px); }
+.veh .vb { position: absolute; inset: 0; display: grid; place-items: center; filter: drop-shadow(0 6px 6px rgba(0,0,0,.55)); }
+.veh .vb svg { height: 46px; width: auto; }
+.veh[data-m="car"] .vb svg { height: 34px; } .veh[data-m="train"] .vb svg { height: 56px; } .veh[data-m="plane"] .vb svg { height: 44px; }
+.tstop { pointer-events: none; }
+.tstop .ts { display: flex; flex-direction: column; align-items: center; opacity: 0; transform: scale(.4); transform-origin: top center; transition: opacity .5s, transform .5s cubic-bezier(.2,1.6,.4,1); }
+.tstop.next .ts, .tstop.seen .ts { opacity: 1; transform: none; }
+.tstop i { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #ff5fa2; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.tstop.next i { animation: pulse2 1.2s ease-in-out infinite; }
+@keyframes pulse2 { 50% { box-shadow: 0 0 0 8px rgba(255,95,162,.25); } }
+.tstop span { margin-top: 5px; padding: 3px 9px; border-radius: 999px; background: rgba(14,18,30,.82); font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: transform .3s; }
+.tstop.seen:not(.pop) span { background: rgba(14,18,30,.6); color: rgba(255,255,255,.85); }
+.tstop.pop span { transform: scale(1.25); background: #ff5fa2; }
 #tabs button span { font-size: 9.5px; }
 
-body.tfar .tstop span { opacity: 0; transform: scale(.8); }
-body.tfar .tstop.pop span { opacity: 1; transform: scale(1.2); }
 .pl-attr { font-size: 10px; color: var(--dim-2); text-align: center; margin-top: 8px; }
