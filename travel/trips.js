@@ -254,15 +254,7 @@ async function playTrip(t) {
   if (S.settings.globe) map.setProjection({ type: 'mercator' });
   ['lakes', 'lakes-line'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'visible'));
   // нарисованный рельеф: цвет по высоте + тени гор (только суша; море остаётся тёмным)
-  map.addSource('trip-dem', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 10, tiles: DEM });
-  map.addSource('trip-dem2', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 10, tiles: DEM });
-  try {
-    map.addLayer({ id: 'trip-relief', type: 'color-relief', source: 'trip-dem', paint: {
-      'color-relief-opacity': 0.55,
-      'color-relief-color': ['interpolate', ['linear'], ['elevation'],
-        -11000, 'rgba(0,0,0,0)', -0.5, 'rgba(0,0,0,0)', 0, '#1f3a2c', 150, '#2c4a2e', 400, '#5b5a33', 700, '#8a7445', 1200, '#93714f', 2000, '#7d6a5c', 3200, '#9a948e', 4500, '#e9edf2'] } }, map.getLayer('lakes') ? 'lakes' : 'borders');
-  } catch (e) { }
-  map.addLayer({ id: 'trip-hill', type: 'hillshade', source: 'trip-dem2', paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': 'rgba(0,0,0,0.55)', 'hillshade-highlight-color': 'rgba(255,240,220,0.18)', 'hillshade-accent-color': 'rgba(0,0,0,0.25)' } }, map.getLayer('lakes') ? 'lakes' : 'borders');
+  buildPlayMap(t);
   map.addSource('trip-next', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addSource('trip-trail', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'trip-next', type: 'line', source: 'trip-next', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': 0.35, 'line-dasharray': [1, 2] } });
@@ -289,7 +281,7 @@ async function playTrip(t) {
     <div class="pl-leg" id="plLeg"></div>
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
     <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plSp" class="pl-b">${PL.speed}×</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
-    <div class="pl-attr">Рельеф: AWS Terrain Tiles · дороги: OSRM, © OpenStreetMap</div>`;
+    <div class="pl-attr">Карта: Natural Earth · рельеф: AWS Terrain · маршруты: OSRM, © OpenStreetMap</div>`;
   document.body.appendChild(panel);
   $('#plX').onclick = () => stopPlay();
   $('#plPP').onclick = () => { if (PL.phase === 'end') return restart(); PL.paused = !PL.paused; $('#plPP').textContent = PL.paused ? '▶' : '⏸'; };
@@ -320,14 +312,19 @@ function startLeg() {
   const a = PL.t.stops[PL.leg], b = PL.t.stops[PL.leg + 1];
   $('#plLeg').innerHTML = `<span class="pl-e">${MODES[l.mode].e}</span> ${esc(a.n)} → ${esc(b.n)} <span class="pl-d">${fmtKm(l.km || 0)}</span>`;
   const art = VEHICLE_ART[l.mode], vb = PL.vehEl.querySelector('.vbody');
-  PL.vehEl.dataset.m = l.mode; vb.innerHTML = art.svg; vb.style.width = art.w + 'px'; vb.style.height = art.h + 'px';
+  PL.vehEl.dataset.m = l.mode;
+  PL.is3d = !!window.Vehicle3D?.has(l.mode);  // 3D-модель (three.js), если устройство умеет; иначе рисунок
+  PL.vehEl.classList.toggle('is3d', PL.is3d);
+  if (PL.is3d) { vb.replaceChildren(Vehicle3D.canvas); vb.style.width = vb.style.height = Vehicle3D.size + 'px'; }
+  else { vb.innerHTML = art.svg; vb.style.width = art.w + 'px'; vb.style.height = art.h + 'px'; }
   vb.style.filter = '';
   {  // в каждой точке сразу разворачиваемся в сторону следующего участка — без медленного поворота на месте
     const kmPx = 40075 * Math.cos(l.coords[0][1] * D2R) / (512 * 2 ** map.getZoom());
     const a0 = map.project(l.coords[0]), a1 = map.project(posAt(l, Math.min(1, 70 * kmPx / l.len)).p);
     if (Math.hypot(a1.x - a0.x, a1.y - a0.y) > 1) PL.head = Math.atan2(a1.x - a0.x, -(a1.y - a0.y)) * R2D;
   }
-  vb.style.transform = l.mode === 'walk' ? '' : `rotate(${PL.head}deg)`;
+  if (PL.is3d) { vb.style.transform = ''; Vehicle3D.set(l.mode, PL.head, 0); }
+  else vb.style.transform = l.mode === 'walk' ? '' : `rotate(${PL.head}deg)`;
   frameLeg(l, false);
   updateTrail(0);
 }
@@ -335,13 +332,13 @@ function startLeg() {
    транспорт едет по неподвижной карте — никакой дрожи. Переход к следующему участку начинается сразу. */
 function legCam(l) {
   let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
-  const c = map.cameraForBounds([[w, s], [e, n]], { padding: { top: 120, bottom: 270, left: 60, right: 60 }, maxZoom: l.mode === 'plane' ? 5.5 : 11.5 });
+  const c = map.cameraForBounds([[w, s], [e, n]], { padding: { top: 150, bottom: 270, left: 60, right: 60 }, maxZoom: l.mode === 'plane' ? 5.5 : 11.5, pitch: PITCH });
   return c || { center: l.coords[0], zoom: l.z };
 }
 function frameLeg(l, jump) {
   const c = legCam(l);
-  if (jump) map.jumpTo({ center: c.center, zoom: c.zoom, pitch: 0, bearing: 0 });
-  else map.easeTo({ center: c.center, zoom: c.zoom, pitch: 0, bearing: 0, duration: Math.max(500, Math.min(1500, l.dur * 450)) / Math.sqrt(PL.speed), easing: x => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2 });
+  if (jump) map.jumpTo({ center: c.center, zoom: c.zoom, pitch: PITCH, bearing: 0 });
+  else map.easeTo({ center: c.center, zoom: c.zoom, pitch: PITCH, bearing: 0, duration: Math.max(500, Math.min(1500, l.dur * 450)) / Math.sqrt(PL.speed), easing: x => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2 });
 }
 function posAt(l, f) {
   const d = f * l.len, cs = l.coords, cum = l.cum;
@@ -384,7 +381,8 @@ function tick(now) {
       const fa = Math.min(1, f + 70 * kmPx / l.len), ahead = posAt(l, fa).p;
       const pa = map.project(q.p), pb = map.project(ahead);
       if (Math.hypot(pb.x - pa.x, pb.y - pa.y) > 3) PL.head = lerpAng(PL.head, Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * R2D, 1 - Math.exp(-dt * (l.mode === 'plane' ? 2.5 : 1.8)));
-      if (l.mode === 'walk') vb.style.transform = '';
+      if (PL.is3d) Vehicle3D.set(l.mode, PL.head, l.mode === 'plane' ? Math.sin(Math.PI * f) : 0);
+      else if (l.mode === 'walk') vb.style.transform = '';
       else if (l.mode === 'plane') {  // на высоте самолёт крупнее, тень дальше
         const alt = Math.sin(Math.PI * f);
         vb.style.transform = `rotate(${PL.head}deg) scale(${0.85 + 0.3 * alt})`;
@@ -413,8 +411,9 @@ function stopPlay() {
   if (PL.rec) stopRec(true);
   cancelAnimationFrame(PL.raf);
   PL.markers.forEach(mk => mk.m.remove()); PL.veh.remove();
-  ['trip-cur', 'trip-cur-glow', 'trip-trail', 'trip-trail-glow', 'trip-next', 'trip-hill', 'trip-relief'].forEach(id => map.getLayer(id) && map.removeLayer(id));
-  ['trip-cur', 'trip-trail', 'trip-next', 'trip-dem', 'trip-dem2'].forEach(id => map.getSource(id) && map.removeSource(id));
+  ['trip-cur', 'trip-cur-glow', 'trip-trail', 'trip-trail-glow', 'trip-next'].forEach(id => map.getLayer(id) && map.removeLayer(id));
+  ['trip-cur', 'trip-trail', 'trip-next'].forEach(id => map.getSource(id) && map.removeSource(id));
+  removePlayMap();
   if (PL.globe) map.setProjection({ type: 'globe' });
   ['lakes', 'lakes-line'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'));
   $('#player')?.remove(); document.body.classList.remove('playing');
@@ -505,7 +504,8 @@ function drawRecFrame() {
   if (pos) {
     const p = map.project(pos), img = vehImg(l.mode), alt = PL.alt || 0, s = l.mode === 'plane' ? 0.85 + 0.3 * alt : 1;
     g.save(); g.translate(p.x, p.y);
-    if (l.mode === 'walk') { g.font = '30px "Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🚶', 0, 0); }
+    if (PL.is3d) { const S = Vehicle3D.size; g.drawImage(Vehicle3D.canvas, -S / 2, -S / 2, S, S); }
+    else if (l.mode === 'walk') { g.font = '30px "Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🚶', 0, 0); }
     else if (img.complete && img.naturalWidth) {
       g.rotate(PL.head * D2R); g.scale(s, s);
       g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6 + 8 * alt; g.shadowOffsetX = 3 + 12 * alt; g.shadowOffsetY = 5 + 16 * alt;
@@ -530,4 +530,56 @@ function drawRecFrame() {
   const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
   g.font = '600 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText(cap, 20, 82);
   g.restore();
+}
+
+/* ---------- нарисованная карта для проигрывания ----------
+   Всё векторное (никаких картинок-плиток, поэтому гладко при любом масштабе):
+   суша, пустыни, горы, плато, ледники, море, озёра, реки и главные дороги мира (по квадратам вдоль маршрута).
+   Камера чуть наклонена — под тем же углом, что и 3D-транспорт. */
+const PITCH = 38;
+const PM = { ocean: '#13294a', land: '#2c4636', green: '#365c3f', desert: '#c4a06a', plateau: '#8f8158', mountain: '#6f5c48', tundra: '#7d8c86', ice: '#e9f2fa', water: '#1d4a78', river: '#4f93d4', road: '#f3e3c0', road2: '#d8c7a2' };
+let PMDATA = null;
+async function buildPlayMap(t) {
+  const before = map.getLayer('lakes') ? 'lakes' : 'borders';
+  PL.saved = { ocean: map.getPaintProperty('ocean', 'background-color'), land: map.getPaintProperty('land', 'fill-color'), landOp: map.getPaintProperty('land', 'fill-opacity') };
+  map.setPaintProperty('ocean', 'background-color', PM.ocean);
+  map.setPaintProperty('land', 'fill-color', PM.land); map.setPaintProperty('land', 'fill-opacity', 1);
+  if (map.getLayer('lakes')) map.setPaintProperty('lakes', 'fill-color', PM.water);
+  // тени гор — только на дальнем масштабе, где они гладкие; при приближении плавно исчезают
+  map.addSource('pm-dem', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 8, tiles: DEM });
+  map.addLayer({ id: 'pm-hill', type: 'hillshade', source: 'pm-dem', paint: { 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 2, 0.6, 6.5, 0.45, 8, 0], 'hillshade-shadow-color': 'rgba(10,18,14,0.6)', 'hillshade-highlight-color': 'rgba(255,245,225,0.16)', 'hillshade-accent-color': 'rgba(0,0,0,0.2)' } }, before);
+  // мягкий свет по побережью
+  map.addLayer({ id: 'pm-coast', type: 'line', source: 'cborders', paint: { 'line-color': '#5f8fb8', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 3, 8, 14], 'line-blur': ['interpolate', ['linear'], ['zoom'], 2, 4, 8, 16], 'line-opacity': 0.18 } }, 'land');
+  try {
+    PMDATA ||= await fetch('data/playmap.json').then(r => r.json());
+    if (!PL) return;
+    const f = k => topojson.feature(PMDATA, PMDATA.objects[k]);
+    map.addSource('pm-regions', { type: 'geojson', data: f('regions'), tolerance: 0.4 });
+    map.addSource('pm-glac', { type: 'geojson', data: f('glaciers'), tolerance: 0.4 });
+    map.addSource('pm-rivers', { type: 'geojson', data: f('rivers'), tolerance: 0.4 });
+    const col = ['match', ['get', 'k'], 'd', PM.desert, 'm', PM.mountain, 'p', PM.plateau, 't', PM.tundra, PM.green];
+    map.addLayer({ id: 'pm-reg-soft', type: 'line', source: 'pm-regions', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': col, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 14, 9, 90], 'line-blur': ['interpolate', ['linear'], ['zoom'], 2, 14, 9, 90], 'line-opacity': 0.35 } }, before);
+    map.addLayer({ id: 'pm-reg', type: 'fill', source: 'pm-regions', paint: { 'fill-color': col, 'fill-opacity': ['match', ['get', 'k'], 'g', 0.3, 'd', 0.5, 0.45], 'fill-antialias': false } }, before);
+    map.addLayer({ id: 'pm-glac', type: 'fill', source: 'pm-glac', paint: { 'fill-color': PM.ice, 'fill-opacity': 0.9 } }, before);
+    map.addLayer({ id: 'pm-rivers', type: 'line', source: 'pm-rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PM.river, 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, ['max', 0.3, ['-', 1.6, ['*', 0.15, ['get', 'w']]]], 9, ['max', 1, ['-', 4, ['*', 0.3, ['get', 'w']]]]] } }, before);
+    // дороги — квадраты 10×10° вдоль маршрута
+    const cells = new Set();
+    t.legs.forEach(l => { if (l.mode === 'plane') [l.coords[0], l.coords[l.coords.length - 1]].forEach(c => addCell(cells, c)); else l.coords.forEach(c => addCell(cells, c)); });
+    const parts = await Promise.all([...cells].map(k => fetch(`data/roads/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => null)));
+    if (!PL) return;
+    const roads = { type: 'FeatureCollection', features: parts.filter(Boolean).flatMap(p => p.features) };
+    map.addSource('pm-roads', { type: 'geojson', data: roads, tolerance: 0.4 });
+    map.addLayer({ id: 'pm-roads-case', type: 'line', source: 'pm-roads', minzoom: 4.5, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1b2a22', 'line-opacity': 0.5, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, ['match', ['get', 'k'], 1, 1.6, 0.9], 10, ['match', ['get', 'k'], 1, 5, 3]] } }, before);
+    map.addLayer({ id: 'pm-roads', type: 'line', source: 'pm-roads', minzoom: 4.5, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'k'], 1, PM.road, PM.road2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, 0, 5.5, 0.85], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, ['match', ['get', 'k'], 1, 0.8, 0.4], 10, ['match', ['get', 'k'], 1, 3, 1.6]] } }, before);
+  } catch (e) { }
+}
+function addCell(set, c) { const cx = Math.floor((c[0] + 180) / 10), cy = Math.floor((c[1] + 90) / 10); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) set.add(`${cx + dx}_${cy + dy}`); }
+function removePlayMap() {
+  ['pm-hill', 'pm-coast', 'pm-reg-soft', 'pm-reg', 'pm-glac', 'pm-rivers', 'pm-roads-case', 'pm-roads'].forEach(id => map.getLayer(id) && map.removeLayer(id));
+  ['pm-dem', 'pm-regions', 'pm-glac', 'pm-rivers', 'pm-roads'].forEach(id => map.getSource(id) && map.removeSource(id));
+  const s = PL?.saved; if (!s) return;
+  map.setPaintProperty('ocean', 'background-color', s.ocean);
+  map.setPaintProperty('land', 'fill-color', s.land); map.setPaintProperty('land', 'fill-opacity', s.landOp);
+  if (map.getLayer('lakes')) map.setPaintProperty('lakes', 'fill-color', OCEAN);
+  map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
 }

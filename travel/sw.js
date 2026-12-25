@@ -1,8 +1,8 @@
 // Как в «Тренировках»: сеть в приоритете (правки приходят сразу), без сети — из кэша.
-const CACHE = 'travel-v40';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vehicles.js', 'trips.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
+const CACHE = 'travel-v42';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vehicles.js', 'trips.js', 'vehicle3d.js', 'vendor/three/three.module.min.js', 'vendor/three/RoundedBoxGeometry.js', 'vendor/three/RoomEnvironment.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
-  'data/meta.json', 'data/countries.json', 'data/cities.json', 'data/lakes.json'];
+  'data/meta.json', 'data/countries.json', 'data/cities.json', 'data/lakes.json', 'data/playmap.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

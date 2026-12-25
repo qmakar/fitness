@@ -388,3 +388,6 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 .ym-c.on { background: rgba(255,95,162,.14); }
 
 .pl-b.recording { background: #ff3b3b; color: #fff; animation: pulse2 1.2s infinite; }
+
+.veh2.is3d .vbody { filter: none; }
+.veh2.is3d .vbody canvas { display: block; }
