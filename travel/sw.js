@@ -1,6 +1,6 @@
 // Как в «Тренировках»: сеть в приоритете (правки приходят сразу), без сети — из кэша.
-const CACHE = 'travel-v28';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'trips.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
+const CACHE = 'travel-v30';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vehicles.js', 'trips.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
   'data/meta.json', 'data/countries.json', 'data/cities.json'];
 self.addEventListener('install', e => {
