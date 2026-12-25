@@ -386,3 +386,5 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 .ym-c { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; text-align: left; font-size: 15px; background: rgba(255,255,255,.03); }
 .ym-c span { font-size: 20px; } .ym-c i { margin-left: auto; color: #ff8cbf; font-style: normal; font-weight: 800; }
 .ym-c.on { background: rgba(255,95,162,.14); }
+
+.pl-b.recording { background: #ff3b3b; color: #fff; animation: pulse2 1.2s infinite; }

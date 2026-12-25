@@ -190,6 +190,7 @@ function initMap() {
     center: [40, 35], zoom: 1.35, minZoom: 0.6, maxZoom: 12,
     dragRotate: false, pitchWithRotate: false, touchPitch: false,
     renderWorldCopies: true,
+    canvasContextAttributes: { antialias: true, preserveDrawingBuffer: true },  // чтобы карту можно было записать в видео
     style: {
       version: 8,
       projection: { type: S.settings.globe ? 'globe' : 'mercator' },

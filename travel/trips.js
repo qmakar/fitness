@@ -288,12 +288,13 @@ async function playTrip(t) {
   panel.innerHTML = `<div class="pl-top"><div class="pl-t">${esc(t.name || 'Маршрут')}</div><button class="sh-x" id="plX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="pl-leg" id="plLeg"></div>
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
-    <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plSp" class="pl-b">${PL.speed}×</button><div class="pl-km" id="plKm"></div></div>
+    <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plSp" class="pl-b">${PL.speed}×</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
     <div class="pl-attr">Рельеф: AWS Terrain Tiles · дороги: OSRM, © OpenStreetMap</div>`;
   document.body.appendChild(panel);
   $('#plX').onclick = () => stopPlay();
   $('#plPP').onclick = () => { if (PL.phase === 'end') return restart(); PL.paused = !PL.paused; $('#plPP').textContent = PL.paused ? '▶' : '⏸'; };
   $('#plRe').onclick = restart;
+  $('#plRec').onclick = () => PL.rec ? stopRec(false) : startRec();
   $('#plSp').onclick = () => { PL.speed = SPEEDS[(SPEEDS.indexOf(PL.speed) + 1) % SPEEDS.length]; S.settings.tripSpeed = PL.speed; save(); $('#plSp').textContent = PL.speed + '×'; };
   $('#plBar').onclick = e => {
     const r = $('#plBar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width, tot = PL.legs.reduce((s, l) => s + l.dur, 0);
@@ -308,7 +309,7 @@ function goLeg(i, jump) {
   PL.markers.forEach(mk => { mk.el.classList.toggle('seen', mk.idx.some(k => k <= i)); mk.el.classList.remove('next'); });
   startLeg();
   const l = PL.legs[i];
-  if (jump) { map.jumpTo({ center: l.coords[0], zoom: l.z, pitch: 0, bearing: 0 }); PL.cam = l.coords[0]; }
+  if (jump) frameLeg(l, true);
 }
 function startLeg() {
   const l = PL.legs[PL.leg]; PL.phase = 'move'; PL.clock = 0;
@@ -327,7 +328,20 @@ function startLeg() {
     if (Math.hypot(a1.x - a0.x, a1.y - a0.y) > 1) PL.head = Math.atan2(a1.x - a0.x, -(a1.y - a0.y)) * R2D;
   }
   vb.style.transform = l.mode === 'walk' ? '' : `rotate(${PL.head}deg)`;
+  frameLeg(l, false);
   updateTrail(0);
+}
+/* Камера как в TravelBoast: на каждом участке плавно показывает его целиком и дальше стоит на месте,
+   транспорт едет по неподвижной карте — никакой дрожи. Переход к следующему участку начинается сразу. */
+function legCam(l) {
+  let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
+  const c = map.cameraForBounds([[w, s], [e, n]], { padding: { top: 120, bottom: 270, left: 60, right: 60 }, maxZoom: l.mode === 'plane' ? 5.5 : 11.5 });
+  return c || { center: l.coords[0], zoom: l.z };
+}
+function frameLeg(l, jump) {
+  const c = legCam(l);
+  if (jump) map.jumpTo({ center: c.center, zoom: c.zoom, pitch: 0, bearing: 0 });
+  else map.easeTo({ center: c.center, zoom: c.zoom, pitch: 0, bearing: 0, duration: Math.max(500, Math.min(1500, l.dur * 450)) / Math.sqrt(PL.speed), easing: x => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2 });
 }
 function posAt(l, f) {
   const d = f * l.len, cs = l.coords, cum = l.cum;
@@ -376,12 +390,7 @@ function tick(now) {
         vb.style.transform = `rotate(${PL.head}deg) scale(${0.85 + 0.3 * alt})`;
         vb.style.filter = `drop-shadow(${4 + 14 * alt}px ${6 + 18 * alt}px ${2 + 5 * alt}px rgba(0,0,0,${0.45 - 0.15 * alt}))`;
       } else vb.style.transform = `rotate(${PL.head}deg)`;
-      // камера: центр — транспорт, масштаб плавно тянется к нужному для участка (на перелёте — к середине пути отдаляется)
-      // масштаб меняется только при смене участка и потом стоит на месте — так рельеф не перерисовывается каждый кадр
-      const z0 = map.getZoom(), z = Math.abs(l.z - z0) < 0.02 ? l.z : z0 + (l.z - z0) * (1 - Math.exp(-dt * 1.1));
-      const k = 1 - Math.exp(-dt * 1.5);  // камера мягко догоняет транспорт, а не прилипает к нему
-      PL.cam = PL.cam ? [PL.cam[0] + (q.p[0] - PL.cam[0]) * k, PL.cam[1] + (q.p[1] - PL.cam[1]) * k] : q.p;
-      map.jumpTo({ center: PL.cam, zoom: z });
+      PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
       updateTrail(f);
       if (x >= 1) { PL.done.push(l); arrive(); PL.phase = 'stop'; PL.clock = 0; setDone(); }
     } else if (PL.phase === 'stop') {  // без паузы в точке — сразу дальше
@@ -392,6 +401,7 @@ function tick(now) {
         map.getSource('trip-next').setData({ type: 'FeatureCollection', features: [] });
         const all = PL.legs.flatMap(l => l.coords); let w = 180, s = 90, e = -180, n = -90; all.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
         map.fitBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 250, left: 50, right: 50 }, maxZoom: 7, duration: 1500 });
+        if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200);
       }
     }
   }
@@ -400,6 +410,7 @@ function tick(now) {
 const lerpAng = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
 function stopPlay() {
   if (!PL) return;
+  if (PL.rec) stopRec(true);
   cancelAnimationFrame(PL.raf);
   PL.markers.forEach(mk => mk.m.remove()); PL.veh.remove();
   ['trip-cur', 'trip-cur-glow', 'trip-trail', 'trip-trail-glow', 'trip-next', 'trip-hill', 'trip-relief'].forEach(id => map.getLayer(id) && map.removeLayer(id));
@@ -439,3 +450,84 @@ function stopPlay() {
   });
   if (ch) save();
 })();
+
+/* ---------- видео маршрута (как в TravelBoast) ----------
+   Каждый кадр карты копируется в отдельный холст, поверх рисуются транспорт, точки и подпись,
+   холст записывается в ролик и потом сохраняется или отправляется. */
+const vehImgs = {};
+function vehImg(mode) {
+  if (vehImgs[mode]) return vehImgs[mode];
+  const a = VEHICLE_ART[mode], img = new Image();
+  if (mode === 'walk') { img.dataset.emoji = '🚶'; }
+  else img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(a.svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${a.w * 3}" height="${a.h * 3}" `));
+  return vehImgs[mode] = img;
+}
+function pickMime() {
+  for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+function startRec() {
+  const mime = pickMime(), src = map.getCanvas();
+  if (!mime || !src.captureStream && !HTMLCanvasElement.prototype.captureStream) return toast('Этот браузер не умеет записывать видео');
+  Object.keys(MODES).forEach(vehImg);
+  const sc = Math.min(1, 1080 / src.width), cv = document.createElement('canvas');
+  cv.width = Math.round(src.width * sc / 2) * 2; cv.height = Math.round(src.height * sc / 2) * 2;
+  const stream = cv.captureStream(30), chunks = [];
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    if (PL?.recCancel) return;
+    const blob = new Blob(chunks, { type: mime.split(';')[0] });
+    shareFile(blob, `${(PL?.t.name || 'маршрут').replace(/[^\p{L}\p{N} _-]/gu, '')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`);
+  };
+  PL.rec = { rec, cv, g: cv.getContext('2d'), sc, mime };
+  map.on('render', drawRecFrame);
+  $('#plRec').textContent = '⏺'; $('#plRec').classList.add('recording');
+  toast('🎬 Запись — до конца маршрута');
+  restart(); rec.start(250);
+}
+function stopRec(cancel) {
+  if (!PL?.rec) return;
+  map.off('render', drawRecFrame);
+  PL.recCancel = cancel;
+  try { PL.rec.rec.stop(); } catch (e) { }
+  PL.rec = null;
+  const b = $('#plRec'); if (b) { b.textContent = '🎬'; b.classList.remove('recording'); }
+  if (!cancel) toast('🎬 Видео готово');
+}
+function drawRecFrame() {
+  const R = PL?.rec; if (!R) return;
+  const { g, cv, sc } = R, src = map.getCanvas(), dpr = src.width / src.clientWidth, k = dpr * sc;
+  g.drawImage(src, 0, 0, cv.width, cv.height);
+  g.save(); g.scale(k, k);
+  // транспорт
+  const l = PL.legs[PL.leg], a = VEHICLE_ART[l.mode], pos = PL.vpos || l.coords[0];
+  if (pos) {
+    const p = map.project(pos), img = vehImg(l.mode), alt = PL.alt || 0, s = l.mode === 'plane' ? 0.85 + 0.3 * alt : 1;
+    g.save(); g.translate(p.x, p.y);
+    if (l.mode === 'walk') { g.font = '30px "Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🚶', 0, 0); }
+    else if (img.complete && img.naturalWidth) {
+      g.rotate(PL.head * D2R); g.scale(s, s);
+      g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6 + 8 * alt; g.shadowOffsetX = 3 + 12 * alt; g.shadowOffsetY = 5 + 16 * alt;
+      g.drawImage(img, -a.w / 2, -a.h / 2, a.w, a.h);
+    }
+    g.restore();
+  }
+  // точки маршрута
+  PL.markers.forEach(mk => {
+    if (!mk.el.classList.contains('seen') && !mk.el.classList.contains('next')) return;
+    const p = map.project([mk.s.lon, mk.s.lat]);
+    g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ff5fa2'; g.stroke();
+    g.font = '700 12px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif';
+    const tw = g.measureText(mk.s.n).width, pop = mk.el.classList.contains('pop');
+    g.fillStyle = pop ? '#ff5fa2' : 'rgba(14,18,30,.85)'; roundRect(g, p.x - tw / 2 - 9, p.y + 9, tw + 18, 22, 11); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mk.s.n, p.x, p.y + 20.5);
+  });
+  // подпись: название поездки и текущий участок
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8;
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
+  g.font = '800 24px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif'; g.fillText(PL.t.name || 'Маршрут', 20, 50);
+  const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
+  g.font = '600 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText(cap, 20, 82);
+  g.restore();
+}
