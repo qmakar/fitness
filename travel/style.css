@@ -349,10 +349,9 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 .pl-b.big { width: 54px; background: var(--grad); color: #fff; font-size: 18px; }
 .pl-km { flex: 1; text-align: right; color: var(--dim); font-size: 13px; font-weight: 600; }
 .veh2 { pointer-events: none; }
-.veh2 .vbody { transition: transform .45s cubic-bezier(.3,1.4,.5,1); filter: drop-shadow(0 6px 5px rgba(0,0,0,.55)); }
+.veh2 .vbody { filter: drop-shadow(2px 5px 4px rgba(0,0,0,.6)); }
 .veh2 .vbody svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.veh2:not([data-m="plane"]) .vbody svg { animation: bob .5s ease-in-out infinite alternate; }
-.veh2[data-m="plane"] .vbody { transition: none; }
+.veh2 .vbody { transition: none; }
 @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-1.5px); } }
 .veh2 .wheel { transform-box: fill-box; transform-origin: center; animation: wheel .5s linear infinite; }
 @keyframes wheel { to { transform: rotate(360deg); } }
