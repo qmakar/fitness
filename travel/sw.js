@@ -1,5 +1,5 @@
 // Как в «Тренировках»: сеть в приоритете (правки приходят сразу), без сети — из кэша.
-const CACHE = 'travel-v39';
+const CACHE = 'travel-v40';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vehicles.js', 'trips.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
   'data/meta.json', 'data/countries.json', 'data/cities.json', 'data/lakes.json'];
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3500);
+      const t = setTimeout(() => ctrl.abort(), 9000);  // на медленном мобильном интернете ждём дольше, чтобы не подсунуть старую версию
       const res = await fetch(req, { signal: ctrl.signal, cache: 'no-cache' });
       clearTimeout(t);
       if (res.ok) cache.put(req, res.clone());

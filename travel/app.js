@@ -3,6 +3,7 @@
    Данные хранятся только в localStorage телефона. */
 
 const KEY = 'travel-v1';
+const BUILD = 40;  // номер версии приложения; тот же номер лежит в version.txt на сайте
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1233,11 +1234,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     let h = 0; for (const c of t.join('|')) h = (h * 31 + c.charCodeAt(0)) | 0; return h;
   };
   fingerprint().then(h => stamp = h).catch(() => { });
+  // надёжная проверка: номер версии на сайте больше, чем у запущенного кода, — перезагружаемся
+  const newer = () => fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : '0').then(v => +v > BUILD).catch(() => false);
+  setTimeout(() => newer().then(n => n && doReload()), 2500);
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) doReload(); });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
     const check = async () => {
       reg.update().catch(() => { });
+      if (await newer()) return doReload();
       try { const h = await fingerprint(); if (stamp !== null && h !== stamp) doReload(); } catch (e) { }
     };
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (reloadPending) doReload(); else check(); } });
