@@ -424,7 +424,7 @@ function regionCount(id) { return Object.values(S.regions).filter(r => r.c === i
 function placesIn(id) { return S.places.filter(p => p.c === id); }
 function years(id) {
   const ys = new Set();
-  (S.countries[id]?.visits || []).forEach(v => v.f && ys.add(+v.f.slice(0, 4)));
+  (S.countries[id]?.visits || []).forEach(v => { if (v.f) ys.add(+v.f.slice(0, 4)); else if (v.y) ys.add(+v.y); });
   Object.values(S.regions).filter(r => r.c === id).forEach(r => (r.v || []).forEach(v => v.f && ys.add(+v.f.slice(0, 4))));
   placesIn(id).forEach(p => p.d && ys.add(+p.d.slice(0, 4)));
   return [...ys].sort();
@@ -533,7 +533,7 @@ function flyCountry(id, pad = {}) {
 }
 function renderCountrySheet(id) {
   const m = META[id], c = S.countries[id] || {}, rc = regionCount(id), pls = placesIn(id);
-  const visits = (c.visits || []).slice().sort((a, b) => (b.f || '').localeCompare(a.f || ''));
+  const visits = (c.visits || []).slice().sort((a, b) => (b.f || String(b.y || '')).localeCompare(a.f || String(a.y || '')));
   const sub = [wreg(id).n, m.t === 1 ? null : 'территория'].filter(Boolean).join(' · ');
   const hasRegions = (m.r || 0) > 1;
   openSheet(`
@@ -547,8 +547,8 @@ function renderCountrySheet(id) {
       <div style="flex:1;min-width:0"><div class="ba-t">Регионы</div><div class="ba-s">${rc ? `Отмечено ${rc} из ${m.r}` : `Отметьте, где были — ${m.r} ${plural(m.r, 'регион', 'региона', 'регионов')}`}</div>
       <div class="mini-bar"><i style="width:${rc / m.r * 100}%"></i></div></div></button></div>` : ''}
     <div class="sh-sec">
-      <div class="sh-sec-h"><b>Поездки</b><button class="link" data-addvisit>+ Добавить</button></div>
-      ${visits.length ? visits.map(v => `<div class="visit"><div class="vi">🗓</div><div class="vm"><div class="vt">${esc(fmtRange(v.f, v.t) || 'Без даты')}</div>${v.note ? `<div class="vs">${esc(v.note)}</div>` : ''}</div>
+      <div class="sh-sec-h"><b>Поездки</b><span><button class="link" data-addyear style="margin-right:14px">+ Год</button><button class="link" data-addvisit>+ Даты</button></span></div>
+      ${visits.length ? visits.map(v => `<div class="visit"><div class="vi">🗓</div><div class="vm"><div class="vt">${esc(v.f ? fmtRange(v.f, v.t) : v.y ? v.y + ' год' : 'Без даты')}</div>${v.note ? `<div class="vs">${esc(v.note)}</div>` : ''}</div>
         <button class="vx" data-editvisit="${v.id}">${IC.cal}</button></div>`).join('') : `<div class="visit" style="color:var(--dim)"><div class="vi">✈️</div><div class="vm"><div class="vs" style="white-space:normal">Добавьте даты поездок — они попадут в хронологию и статистику по годам</div></div></div>`}
     </div>
     <div class="sh-sec">
@@ -560,6 +560,7 @@ function renderCountrySheet(id) {
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { setStatus(id, b.dataset.st || null); haptic(); renderCountrySheet(id); });
     el.querySelector('[data-regions]')?.addEventListener('click', () => enterCountry(id));
     el.querySelector('[data-addvisit]').onclick = () => visitModal(id);
+    el.querySelector('[data-addyear]').onclick = () => yearModal([id], () => renderCountrySheet(id));
     el.querySelectorAll('[data-editvisit]').forEach(b => b.onclick = () => visitModal(id, b.dataset.editvisit));
     el.querySelector('[data-addplace]').onclick = () => openSearch(id);
     el.querySelectorAll('[data-place]').forEach(b => b.onclick = () => { const p = S.places.find(x => x.id === b.dataset.place); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 6) }); placeSheet(p); });
@@ -601,6 +602,40 @@ function visitModal(id, vid) {
     };
     m.querySelector('#vdel')?.addEventListener('click', () => { r.visits = r.visits.filter(x => x.id !== vid); save(); closeModal(); renderCountrySheet(id); });
   });
+}
+
+/* ----- Страны за год: выбрать год и одну или несколько стран ----- */
+function yearModal(ids, done) {
+  const now = new Date().getFullYear(); let year = now; const sel = new Set(ids || []);
+  const draw = () => {
+    const ok = $('#ymOk'); if (!ok) return;
+    if (!ids) {
+      const q = norm($('#ymQ').value || '');
+      const list = Object.entries(META).filter(([id, m]) => m.t === 1 && (!q || norm(m.n).includes(q))).sort((a, b) => a[1].n.localeCompare(b[1].n, 'ru'));
+      $('#ymList').innerHTML = list.map(([id, m]) => `<button class="ym-c ${sel.has(id) ? 'on' : ''}" data-c="${id}"><span>${flag(id)}</span>${esc(m.n)}${sel.has(id) ? '<i>✓</i>' : ''}</button>`).join('');
+      $('#ymList').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { sel.has(b.dataset.c) ? sel.delete(b.dataset.c) : sel.add(b.dataset.c); draw(); });
+    }
+    ok.textContent = sel.size ? (ids ? `Добавить ${year} год` : `Добавить ${pl(sel.size, 'страну', 'страны', 'стран')} в ${year}`) : 'Выберите страны';
+  };
+  modal(`<h3>🗓 ${ids ? esc(cname(ids[0])) + ': год поездки' : 'Страны за год'}</h3>
+    <div class="ym-years">${[0, 1, 2, 3, 4, 5].map(k => `<button data-y="${now - k}" class="${k ? '' : 'on'}">${now - k}</button>`).join('')}<input id="ymY" type="number" placeholder="другой" min="1950" max="${now}"></div>
+    ${ids ? '' : `<div class="field" style="margin:10px 0 8px"><input id="ymQ" placeholder="Найти страну"></div><div id="ymList" class="ym-list"></div>`}
+    <div class="modal-actions"><button class="btn" data-cancel>Отмена</button><button class="btn primary" id="ymOk"></button></div>`, m => {
+    m.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { year = +b.dataset.y; m.querySelectorAll('[data-y]').forEach(x => x.classList.toggle('on', x === b)); $('#ymY').value = ''; draw(); });
+    $('#ymY').oninput = e => { if (+e.target.value > 1900) { year = +e.target.value; m.querySelectorAll('[data-y]').forEach(x => x.classList.remove('on')); draw(); } };
+    $('#ymQ')?.addEventListener('input', draw);
+    $('#ymOk').onclick = () => {
+      if (!sel.size) return;
+      sel.forEach(id => addYearVisit(id, year));
+      save(); applyCountries(); closeModal(); toast(`🗓 ${year}: ${pl(sel.size, 'страна', 'страны', 'стран')}`); done && done();
+    };
+    draw();
+  });
+}
+function addYearVisit(id, year) {
+  ensureVisited(id);
+  const r = S.countries[id]; r.visits ||= [];
+  if (!r.visits.some(v => (v.f && +v.f.slice(0, 4) === year) || +v.y === year)) r.visits.push({ id: uid(), y: year });
 }
 
 /* ----- Режим регионов ----- */
@@ -925,7 +960,7 @@ function renderList() {
 function timeline() {
   const ev = {};
   const add = (d, c, what) => { if (!d || !c) return; const k = d.slice(0, 7) + '|' + c; (ev[k] ||= { ym: d.slice(0, 7), c, items: new Set() }); what && ev[k].items.add(what); };
-  for (const id in S.countries) (S.countries[id].visits || []).forEach(v => add(v.f, id, null));
+  for (const id in S.countries) (S.countries[id].visits || []).forEach(v => add(v.f || (v.y ? v.y + '-00' : ''), id, null));
   for (const k in S.regions) (S.regions[k].v || []).forEach(v => add(v.f, S.regions[k].c, S.regions[k].n));
   S.places.forEach(p => add(p.d, p.c, p.n));
   return Object.values(ev).sort((a, b) => b.ym.localeCompare(a.ym));
@@ -972,13 +1007,17 @@ function renderStats() {
   if (s.ids.length) html += `<h2 class="sec">Регионы мира</h2><div class="card">${wr.map(x => `<div class="rank"><i class="wdot" style="background:${x.r.c}"></i><div class="rank-m"><div class="rank-t">${x.r.n}<span>${x.vis} / ${x.tot}</span></div><div class="mini-bar"><i style="width:${x.vis / x.tot * 100}%;background:${x.r.c}"></i></div></div></div>`).join('')}</div>`;
   if (yrs.length) html += `<h2 class="sec">Стран по годам</h2><div class="card"><div class="years">${yrs.map(y => `<div class="yr"><i style="height:${(byYear[y]?.size || 0) / maxY * 100}%">${byYear[y]?.size ? `<b>${byYear[y].size}</b>` : ''}</i><span>${String(y).slice(yrs.length > 8 ? 2 : 0)}</span></div>`).join('')}</div>
     <div style="display:flex;gap:16px;margin-top:14px;color:var(--dim);font-size:13px;flex-wrap:wrap">${best ? `<span>Рекорд: <b style="color:var(--text)">${best}</b> — ${pl(byYear[best].size, 'страна', 'страны', 'стран')}</span>` : ''}<span>Новых в ${yrs[yrs.length - 1]}: <b style="color:var(--text)">${newPerYear[yrs[yrs.length - 1]]}</b></span></div></div>`;
+  if (yrs.length) html += `<h2 class="sec">По годам</h2><div class="card">${yrs.slice().reverse().filter(y => byYear[y]?.size).map(y => { const ids = [...byYear[y]].sort((a, b) => cname(a).localeCompare(cname(b), 'ru')); const nw = newPerYear[y];
+    return `<div class="yrow"><div class="yrow-h"><b>${y}</b><span>${pl(ids.length, 'страна', 'страны', 'стран')}${nw ? ` · ${nw} ${plural(nw, 'новая', 'новые', 'новых')}` : ''}</span></div><div class="yrow-f">${ids.map(id => `<span title="${esc(cname(id))}">${flag(id)}</span>`).join('')}</div><div class="yrow-n">${esc(ids.map(cname).join(', '))}</div></div>`; }).join('')}</div>`;
+  html += `<button class="btn block" id="addYear" style="margin-top:10px">🗓 Отметить страны за год</button>`;
   if (regRank.length) html += `<h2 class="sec">Изучено регионов</h2><div class="card">${regRank.map(r => `<div class="rank"><div class="flag">${flag(r.id)}</div><div class="rank-m"><div class="rank-t">${esc(cname(r.id))}<span>${r.n} / ${r.t}</span></div><div class="mini-bar"><i style="width:${r.n / r.t * 100}%"></i></div></div></div>`).join('')}</div>`;
-  if (tl.length) html += `<h2 class="sec">Хронология</h2><div class="card"><div class="tl">${tl.slice(0, 60).map(e => { const [y, m] = e.ym.split('-').map(Number); return `<div class="tl-i"><div class="tl-d">${MON_N[m - 1]} ${y}</div><div class="tl-t">${flag(e.c)} ${esc(cname(e.c))}</div>${e.items.size ? `<div class="tl-s">${esc([...e.items].join(', '))}</div>` : ''}</div>`; }).join('')}</div></div>`;
+  if (tl.length) html += `<h2 class="sec">Хронология</h2><div class="card"><div class="tl">${tl.slice(0, 60).map(e => { const [y, m] = e.ym.split('-').map(Number); return `<div class="tl-i"><div class="tl-d">${m ? MON_N[m - 1] + ' ' : ''}${y}</div><div class="tl-t">${flag(e.c)} ${esc(cname(e.c))}</div>${e.items.size ? `<div class="tl-s">${esc([...e.items].join(', '))}</div>` : ''}</div>`; }).join('')}</div></div>`;
   if (!s.ids.length) html += `<div class="empty"><div class="big">✨</div>Отметьте первые страны на карте —<br>здесь появится ваша статистика.</div>`;
   if ((S.trips || []).length) html += tripStatsHtml();
   html += `<div style="margin-top:22px"><button class="btn primary block" id="shareCard">${IC.img} Поделиться карточкой</button></div>`;
   $('#statsBody').innerHTML = html;
   $('#shareCard').onclick = shareCard;
+  $('#addYear').onclick = () => yearModal(null, renderStats);
 }
 
 /* ----- Ещё: настройки и выгрузка ----- */
@@ -1175,6 +1214,7 @@ let spaceT; addEventListener('resize', () => { clearTimeout(spaceT); spaceT = se
 
 /* ---------------- Старт ---------------- */
 document.querySelectorAll('#viewSeg button').forEach(b => { b.classList.toggle('on', b.dataset.view === (S.settings.view || 'countries')); b.onclick = () => setView(b.dataset.view); });
+if (!S.settings.seedY2026) { ['IN', 'KZ', 'TZ', 'JO'].forEach(id => addYearVisit(id, 2026)); S.settings.seedY2026 = 1; save(); }  // по просьбе: эти страны — в 2026 году
 boot().catch(e => { console.error(e); $('#splash .splash-t').textContent = 'Не удалось загрузить карту'; });
 /* Автообновление, как в «Тренировках»: приложение с экрана «Домой» не перезапускается, а просыпается из фона,
    поэтому при каждом возвращении в него сверяем файлы с сервером и, если они поменялись, перезагружаемся. */
