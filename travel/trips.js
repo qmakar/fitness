@@ -321,8 +321,9 @@ function startLeg() {
   const art = VEHICLE_ART[l.mode], vb = PL.vehEl.querySelector('.vbody');
   PL.vehEl.dataset.m = l.mode; vb.innerHTML = art.svg; vb.style.width = art.w + 'px'; vb.style.height = art.h + 'px';
   vb.style.filter = '';
-  if (PL.leg === 0 || PL.legs[PL.leg - 1].mode !== l.mode) {  // сразу смотрим вдоль начала участка
-    const a0 = map.project(l.coords[0]), a1 = map.project(l.coords[Math.min(l.coords.length - 1, 3)]);
+  {  // в каждой точке сразу разворачиваемся в сторону следующего участка — без медленного поворота на месте
+    const kmPx = 40075 * Math.cos(l.coords[0][1] * D2R) / (512 * 2 ** map.getZoom());
+    const a0 = map.project(l.coords[0]), a1 = map.project(posAt(l, Math.min(1, 70 * kmPx / l.len)).p);
     if (Math.hypot(a1.x - a0.x, a1.y - a0.y) > 1) PL.head = Math.atan2(a1.x - a0.x, -(a1.y - a0.y)) * R2D;
   }
   vb.style.transform = l.mode === 'walk' ? '' : `rotate(${PL.head}deg)`;
@@ -360,7 +361,7 @@ function tick(now) {
     const l = PL.legs[PL.leg];
     PL.clock += dt * PL.speed;
     if (PL.phase === 'move') {
-      const x = Math.min(1, PL.clock / l.dur), f = x * x * (3 - 2 * x);  // мягкий разгон и торможение
+      const x = Math.min(1, PL.clock / l.dur), f = 0.85 * x + 0.15 * x * x * (3 - 2 * x);  // почти равномерно: без долгого разгона после точки
       const q = posAt(l, f);
       PL.veh.setLngLat(q.p);
       // поворот по дороге: точка маршрута ~70 px впереди (переводим пиксели в километры по текущему масштабу), очень мягкий доворот
@@ -383,7 +384,7 @@ function tick(now) {
       map.jumpTo({ center: PL.cam, zoom: z });
       updateTrail(f);
       if (x >= 1) { PL.done.push(l); arrive(); PL.phase = 'stop'; PL.clock = 0; setDone(); }
-    } else if (PL.phase === 'stop' && PL.clock >= 0.15) {
+    } else if (PL.phase === 'stop') {  // без паузы в точке — сразу дальше
       if (PL.leg < PL.legs.length - 1) { PL.leg++; startLeg(); }
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
