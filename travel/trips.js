@@ -107,8 +107,8 @@ function tripStatsHtml() {
 }
 function jordanExample() {
   const P = (n, lat, lon) => ({ n, lat, lon, c: countryAt(lon, lat) });
-  const stops = [P('Москва', 55.7558, 37.6173), P('Акаба', 29.532, 35.0063), P('Амман', 31.9539, 35.9106), P('Гора Нево (гора Моисея)', 31.7676, 35.7255),
-    P('Мадаба', 31.716, 35.7939), P('Вифания — место крещения Иисуса', 31.837, 35.55), P('Мёртвое море', 31.7183, 35.588), P('Амман', 31.9539, 35.9106),
+  const stops = [P('Москва', 55.7558, 37.6173), P('Акаба', 29.532, 35.0063), P('Амман', 31.9539, 35.9106), P('Мадаба', 31.716, 35.7939),
+    P('Гора Нево (гора Моисея)', 31.7676, 35.7255), P('Вифания — место крещения Иисуса', 31.837, 35.55), P('Мёртвое море', 31.7183, 35.588), P('Амман', 31.9539, 35.9106),
     P('Джераш', 32.2808, 35.8993), P('Амман', 31.9539, 35.9106), P('Петра', 30.3285, 35.4444), P('Вади-Рам', 29.5764, 35.421), P('Акаба', 29.532, 35.0063), P('Москва', 55.7558, 37.6173)];
   const modes = ['plane', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'plane'];
   return { id: uid(), name: 'Иордания', date: '', stops, legs: modes.map(mode => ({ mode, coords: null, km: 0 })) };
@@ -223,7 +223,7 @@ function renderEditor(body, t) {
 let PL = null;
 const SPEEDS = [1, 2, 4, 8];
 const DEM = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
-const legDur = l => { const k = Math.log10((l.km || 1) + 1); return l.mode === 'plane' ? 2.2 + 0.7 * k : 1.1 + 1.2 * k; };
+const legDur = l => { const k = Math.log10((l.km || 1) + 1); return (l.mode === 'plane' ? 2.2 + 0.7 * k : 1.1 + 1.2 * k) / 0.8; };
 function legZoom(l) {
   const lat = l.coords[Math.floor(l.coords.length / 2)][1], z = Math.log2(36000 * Math.cos(lat * D2R) / Math.max(1, l.km || 1));
   return l.mode === 'plane' ? Math.max(2.2, Math.min(5.5, z)) : Math.max(7, Math.min(11, z));
@@ -299,7 +299,7 @@ function goLeg(i, jump) {
   PL.markers.forEach(mk => { mk.el.classList.toggle('seen', mk.idx.some(k => k <= i)); mk.el.classList.remove('next'); });
   startLeg();
   const l = PL.legs[i];
-  if (jump) map.jumpTo({ center: l.coords[0], zoom: l.z, pitch: 0, bearing: 0 });
+  if (jump) { map.jumpTo({ center: l.coords[0], zoom: l.z, pitch: 0, bearing: 0 }); PL.cam = l.coords[0]; }
 }
 function startLeg() {
   const l = PL.legs[PL.leg]; PL.phase = 'move'; PL.clock = 0;
@@ -365,8 +365,10 @@ function tick(now) {
       } else vb.style.transform = `rotate(${PL.head}deg)`;
       // камера: центр — транспорт, масштаб плавно тянется к нужному для участка (на перелёте — к середине пути отдаляется)
       const zt = l.mode === 'plane' ? l.z + (1 - Math.sin(Math.PI * f)) * 1.2 : l.z;
-      const z = map.getZoom() + (zt - map.getZoom()) * Math.min(1, dt * 2.2);
-      map.jumpTo({ center: q.p, zoom: z });
+      const z = map.getZoom() + (zt - map.getZoom()) * Math.min(1, dt * 1.6);
+      const k = 1 - Math.exp(-dt * 2.4);  // камера мягко догоняет транспорт, а не прилипает к нему
+      PL.cam = PL.cam ? [PL.cam[0] + (q.p[0] - PL.cam[0]) * k, PL.cam[1] + (q.p[1] - PL.cam[1]) * k] : q.p;
+      map.jumpTo({ center: PL.cam, zoom: z });
       updateTrail(f);
       if (x >= 1) { PL.done.push(l); arrive(); PL.phase = 'stop'; PL.clock = 0; setDone(); }
     } else if (PL.phase === 'stop' && PL.clock >= 0.15) {
@@ -394,6 +396,20 @@ function stopPlay() {
   PL = null; applyCountries();
 }
 
+/* поправка маршрута по Иордании: сначала Мадаба, потом гора Нево */
+(function fixNebo() {
+  let ch = false;
+  (S.trips || []).forEach(t => {
+    for (let i = 1; i < t.stops.length - 1; i++) {
+      if (t.stops[i].n.startsWith('Гора Нево') && t.stops[i + 1].n === 'Мадаба') {
+        [t.stops[i], t.stops[i + 1]] = [t.stops[i + 1], t.stops[i]];
+        [i - 1, i, i + 1].forEach(k => { if (t.legs[k]) t.legs[k] = { mode: t.legs[k].mode, coords: null, km: 0 }; });
+        ch = true; setTimeout(() => [i - 1, i, i + 1].forEach(k => t.legs[k] && rebuildLeg(t, k)), 600);
+      }
+    }
+  });
+  if (ch) save();
+})();
 /* поправка маршрута по Иордании: между Джерашем и Петрой был Амман */
 (function fixJordan() {
   let ch = false;
