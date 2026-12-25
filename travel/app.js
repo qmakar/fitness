@@ -992,8 +992,7 @@ function renderStats() {
       <div class="tile"><div class="tile-n">${s.landPct.toFixed(1)}<small>%</small></div><div class="tile-l">площади суши</div></div>
       <div class="tile"><div class="tile-n">${conts.filter(c => c.vis).length}<small> / 6</small></div><div class="tile-l">континентов</div></div>
       <div class="tile"><div class="tile-n">${s.regions}</div><div class="tile-l">${plural(s.regions, 'регион', 'региона', 'регионов')}</div></div>
-      <div class="tile"><div class="tile-n">${s.places}</div><div class="tile-l">${plural(s.places, 'город и место', 'города и места', 'городов и мест')}</div></div>
-      ${s.terr.length ? `<div class="tile"><div class="tile-n">${s.terr.length}</div><div class="tile-l">${plural(s.terr.length, 'территория', 'территории', 'территорий')}</div></div>` : ''}
+      <div class="tile"><div class="tile-n">${WREG.filter(r => s.countries.some(id => wreg(id) === r)).length}<small> / 20</small></div><div class="tile-l">регионов мира</div></div>
       ${s.lived.length ? `<div class="tile"><div class="tile-n">${s.lived.length}</div><div class="tile-l">${plural(s.lived.length, 'страна', 'страны', 'стран')}, где жил</div></div>` : ''}
       ${s.want.length ? `<div class="tile"><div class="tile-n">${s.want.length}</div><div class="tile-l">в планах ⭐</div></div>` : ''}
       ${pop ? `<div class="tile"><div class="tile-n">${(pop / 1e9 >= 1 ? (pop / 1e9).toFixed(1) + '<small> млрд</small>' : Math.round(pop / 1e6) + '<small> млн</small>')}</div><div class="tile-l">живут в этих странах</div></div>` : ''}
@@ -1125,7 +1124,7 @@ async function shareCard() {
   S.places.forEach(p => { const [x, y] = equalEarth(p.lon, p.lat); g.beginPath(); g.arc(cx + x * sc, cy - y * sc, 4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); });
   g.restore();
   // плитки
-  const tiles = [[s.landPct.toFixed(1) + '%', 'суши'], [String(new Set(s.countries.map(id => META[id].c)).size) + '/6', 'континентов'], [String(s.regions), plural(s.regions, 'регион', 'региона', 'регионов')], [String(s.places), plural(s.places, 'место', 'места', 'мест')]];
+  const tiles = [[s.landPct.toFixed(1) + '%', 'суши'], [String(new Set(s.countries.map(id => META[id].c)).size) + '/6', 'континентов'], [String(s.regions), plural(s.regions, 'регион', 'региона', 'регионов')], [String(WREG.filter(r => s.countries.some(id => wreg(id) === r)).length) + '/20', 'регионов мира']];
   const ty = my + mh + 50, tw = (W - 72 * 2 - 3 * 20) / 4;
   tiles.forEach(([n, l], i) => {
     const x = 72 + i * (tw + 20);
