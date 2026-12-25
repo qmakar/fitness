@@ -262,6 +262,12 @@ function initMap() {
   });
   map.on('load', () => {
     applyCountries(); renderPlaces(); refreshVisitedRegions();
+    // озёра (Мёртвое море, Байкал, Великие озёра…) — цветом моря поверх суши
+    fetch('data/lakes.json').then(r => r.json()).then(topo => {
+      map.addSource('lakes', { type: 'geojson', data: topojson.feature(topo, topo.objects.lakes), tolerance: 0.3 });
+      map.addLayer({ id: 'lakes', type: 'fill', source: 'lakes', paint: { 'fill-color': OCEAN, 'fill-antialias': false } }, 'borders');
+      map.addLayer({ id: 'lakes-line', type: 'line', source: 'lakes', paint: { 'line-color': BORDER, 'line-width': 0.5, 'line-opacity': 0.6 } }, 'borders');
+    }).catch(() => { });
     setTimeout(() => $('#splash').classList.add('out'), 250);
     setTimeout(() => $('#splash').remove(), 900);
     // плавное вращение-приветствие

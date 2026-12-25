@@ -259,9 +259,9 @@ async function playTrip(t) {
     map.addLayer({ id: 'trip-relief', type: 'color-relief', source: 'trip-dem', paint: {
       'color-relief-opacity': 0.55,
       'color-relief-color': ['interpolate', ['linear'], ['elevation'],
-        -11000, 'rgba(0,0,0,0)', -0.5, 'rgba(0,0,0,0)', 0, '#1f3a2c', 150, '#2c4a2e', 400, '#5b5a33', 700, '#8a7445', 1200, '#93714f', 2000, '#7d6a5c', 3200, '#9a948e', 4500, '#e9edf2'] } }, 'borders');
+        -11000, 'rgba(0,0,0,0)', -0.5, 'rgba(0,0,0,0)', 0, '#1f3a2c', 150, '#2c4a2e', 400, '#5b5a33', 700, '#8a7445', 1200, '#93714f', 2000, '#7d6a5c', 3200, '#9a948e', 4500, '#e9edf2'] } }, map.getLayer('lakes') ? 'lakes' : 'borders');
   } catch (e) { }
-  map.addLayer({ id: 'trip-hill', type: 'hillshade', source: 'trip-dem2', paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': 'rgba(0,0,0,0.55)', 'hillshade-highlight-color': 'rgba(255,240,220,0.18)', 'hillshade-accent-color': 'rgba(0,0,0,0.25)' } }, 'borders');
+  map.addLayer({ id: 'trip-hill', type: 'hillshade', source: 'trip-dem2', paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': 'rgba(0,0,0,0.55)', 'hillshade-highlight-color': 'rgba(255,240,220,0.18)', 'hillshade-accent-color': 'rgba(0,0,0,0.25)' } }, map.getLayer('lakes') ? 'lakes' : 'borders');
   map.addSource('trip-next', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addSource('trip-trail', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'trip-next', type: 'line', source: 'trip-next', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': 0.35, 'line-dasharray': [1, 2] } });
@@ -278,11 +278,11 @@ async function playTrip(t) {
     if (same) { same.idx.push(i); return; }
     const el = document.createElement('div'); el.className = 'tstop'; el.innerHTML = `<div class="ts"><i></i><span>${esc(s.n)}</span></div>`;
     el.style.zIndex = 2;  // подписи точек поверх транспорта
-    const mk = { m: new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -7] }).setLngLat([s.lon, s.lat]).addTo(map), el, s, idx: [i] };
+    const mk = { m: new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -7], subpixelPositioning: true }).setLngLat([s.lon, s.lat]).addTo(map), el, s, idx: [i] };
     seen.push(mk); PL.markers.push(mk);
   });
   const veh = document.createElement('div'); veh.className = 'veh2'; veh.innerHTML = '<div class="vbody"></div>';
-  PL.veh = new maplibregl.Marker({ element: veh }).setLngLat(t.legs[0].coords[0]).addTo(map); PL.vehEl = veh; veh.style.zIndex = 1;
+  PL.veh = new maplibregl.Marker({ element: veh, subpixelPositioning: true }).setLngLat(t.legs[0].coords[0]).addTo(map); PL.vehEl = veh; veh.style.zIndex = 1;
   const panel = document.createElement('div'); panel.id = 'player'; panel.className = 'glass';
   panel.innerHTML = `<div class="pl-top"><div class="pl-t">${esc(t.name || 'Маршрут')}</div><button class="sh-x" id="plX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="pl-leg" id="plLeg"></div>
