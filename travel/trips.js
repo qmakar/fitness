@@ -120,6 +120,25 @@ function addTrip(t) {
 }
 
 /* ---------- список и редактор ---------- */
+/* ---------- фото точек: само фото — в IndexedDB на телефоне, в маршруте — id и крошечная миниатюра ---------- */
+const PDB = new Promise((res, rej) => { const r = indexedDB.open('travel-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const pdb = (mode, fn) => PDB.then(db => new Promise((res, rej) => { const tx = db.transaction('p', mode), q = fn(tx.objectStore('p')); tx.oncomplete = () => res(q?.result); tx.onerror = () => rej(tx.error); }));
+const photoGet = id => pdb('readonly', s => s.get(id));
+const photoPut = (id, b) => pdb('readwrite', s => s.put(b, id));
+const photoDel = id => id && pdb('readwrite', s => s.delete(id)).catch(() => { });
+async function shrinkImage(file, max, q) {
+  const bmp = await createImageBitmap(file).catch(() => null) || await new Promise((r, j) => { const im = new Image(); im.onload = () => r(im); im.onerror = j; im.src = URL.createObjectURL(file); });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+async function addStopPhoto(s, file) {
+  const big = await shrinkImage(file, 1400), small = await shrinkImage(file, 120);
+  const blob = await new Promise(r => big.toBlob(r, 'image/jpeg', 0.85));
+  const id = 'ph' + uid();
+  await photoPut(id, blob);
+  photoDel(s.ph); s.ph = id; s.th = small.toDataURL('image/jpeg', 0.7); save();
+}
 let editTrip = null;
 function renderTrips() {
   const body = $('#tripsBody');
@@ -157,7 +176,7 @@ function renderEditor(body, t) {
     <div class="field" style="margin-top:12px"><label>Когда</label><input type="date" id="edDate" value="${t.date || ''}"></div>
     <div class="stops">`;
   t.stops.forEach((s, i) => {
-    html += `<div class="stop"><div class="stop-n">${i + 1}</div><div class="row-main"><div class="row-t">${esc(s.n)}</div><div class="row-s">${s.c ? flag(s.c) + ' ' + esc(cname(s.c)) : ''}</div></div><button class="vx" data-del="${i}">${IC.trash}</button></div>`;
+    html += `<div class="stop"><div class="stop-n">${i + 1}</div><div class="row-main"><div class="row-t">${esc(s.n)}</div><div class="row-s">${s.c ? flag(s.c) + ' ' + esc(cname(s.c)) : ''}</div></div>${s.th ? `<button class="stop-ph" data-ph="${i}"><img src="${s.th}" alt=""></button><button class="vx" data-phx="${i}" title="Убрать фото">✕</button>` : `<button class="vx" data-ph="${i}" title="Добавить фото">📷</button>`}<button class="vx" data-del="${i}">${IC.trash}</button></div>`;
     if (i < t.legs.length) html += legRow(i);
   });
   html += `</div>
@@ -174,8 +193,15 @@ function renderEditor(body, t) {
     const i = +b.dataset.leg; if (t.legs[i].mode === b.dataset.mode) return;
     t.legs[i] = { mode: b.dataset.mode, coords: null, km: 0 }; save(); rebuildLeg(t, i);
   });
+  body.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => {
+    const s = t.stops[+b.dataset.ph], inp = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; toast('Сохраняю фото…'); try { await addStopPhoto(s, f); renderTrips(); } catch (e) { toast('Не удалось открыть фото'); } };
+    inp.click();
+  });
+  body.querySelectorAll('[data-phx]').forEach(b => b.onclick = () => { const s = t.stops[+b.dataset.phx]; photoDel(s.ph); delete s.ph; delete s.th; save(); renderTrips(); });
   body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const i = +b.dataset.del;
+    photoDel(t.stops[i].ph);
     t.stops.splice(i, 1);
     if (t.stops.length < 2) t.legs = [];
     else if (i === 0) t.legs.shift();
@@ -261,7 +287,9 @@ async function playTrip(t) {
   document.body.classList.add('playing');
   const box = document.createElement('div'); box.id = 'pmap'; document.body.appendChild(box);
   const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, maxTileCacheSize: 4000, maxTileCacheZoomLevels: 80, fadeDuration: 0, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
-  PL = { t, legs, pm, leg: 0, phase: 'load', clock: 0, paused: false, last: performance.now(), markers: [], done: [], head: 0, P };
+  PL = { t, legs, pm, leg: 0, phase: 'load', clock: 0, paused: false, last: performance.now(), markers: [], done: [], head: 0, P, photos: {}, hold: 0 };
+  const me = PL;  // фото точек заранее: ссылка для экрана и картинка для видео
+  t.stops.forEach((s, i) => s.ph && photoGet(s.ph).then(b => { if (!b || PL !== me) return; const url = URL.createObjectURL(b), img = new Image(); img.src = url; PL.photos[i] = { url, img }; }).catch(() => { }));
   setDurations();
   buildPanel();
   pm.on('style.load', () => { if (PL?.pm === pm) onStyle(); });
@@ -309,7 +337,8 @@ function makeMarkers() {
     const same = seen.find(q => hav([q.s.lon, q.s.lat], [s.lon, s.lat]) < 1);
     if (same) { same.idx.push(i); return; }
     const el = document.createElement('div'); el.className = 'tstop'; el.style.zIndex = 2;
-    el.innerHTML = `<div class="ts"><i></i><span>${esc(s.n)}</span></div>`;
+    const th = PL.t.stops.find(q => q.th && hav([q.lon, q.lat], [s.lon, s.lat]) < 1)?.th;
+    el.innerHTML = `<div class="ts">${th ? `<b class="tph"><img src="${th}" alt=""></b>` : ''}<i></i><span>${esc(s.n)}</span></div>`;
     const mk = { m: new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -7], subpixelPositioning: true }).setLngLat([s.lon, s.lat]).addTo(pm), el, s, idx: [i] };
     seen.push(mk); PL.markers.push(mk);
   });
@@ -357,7 +386,8 @@ function restart() { goLeg(0, true); PL.paused = false; $('#plPP').textContent =
 function goLeg(i, jump) {
   if (PL.phase === 'load') return;  // карта ещё загружается
   PL.leg = i; PL.done = PL.legs.slice(0, i); PL.phase = 'move';
-  PL.markers.forEach(mk => { mk.el.classList.toggle('seen', mk.idx.some(k => k <= i)); mk.el.classList.remove('next'); });
+  PL.hold = 0; $('#plPhoto')?.remove();
+  PL.markers.forEach(mk => { mk.el.classList.toggle('seen', mk.idx.some(k => k <= i)); mk.shown = mk.idx.some(k => k <= i && k > 0) && !!mkPhoto(mk); mk.el.classList.toggle('thumb', mk.shown); mk.el.classList.remove('next'); });
   startLeg(jump);
 }
 /* ----- транспорт: 3D-модель (кадры по углам кэшируются), иначе иконка ----- */
@@ -503,6 +533,31 @@ function updateTrail(f) {
   $('#plKm').textContent = `${fmtKm(Math.round(km))} из ${fmtKm(tripKm(PL.t))}`;
 }
 /* подписи точек у края экрана сдвигаем внутрь, чтобы не обрезались */
+/* приехали в точку с фото: окошко с фотографией на ~2,5 с, транспорт ждёт; потом сворачивается в миниатюру над точкой */
+const PHOTO_HOLD = 2.6;
+const mkPhoto = mk => mk && mk.idx.map(k => PL.photos[k]).find(Boolean);  // фото точки — с любого её визита
+function showPhoto(i) {
+  const mk0 = PL.markers.find(m => m.idx.includes(i)), ph = mkPhoto(mk0), s = PL.t.stops[i]; if (!ph) return;
+  if (mk0.shown) { mk0.el.classList.add('thumb'); return; }  // уже показывали — при возврате просто едем дальше
+  mk0.shown = true;
+  PL.hold = PHOTO_HOLD; PL.holdIdx = i;
+  $('#plPhoto')?.remove();
+  const el = document.createElement('div'); el.id = 'plPhoto';
+  el.innerHTML = `<img src="${ph.url}" alt=""><div>${esc(s.n)}</div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  PL.markers.forEach(mk => { if (mk.idx.includes(i)) mk.el.classList.remove('thumb'); });
+}
+function hidePhoto() {
+  const el = $('#plPhoto'), i = PL.holdIdx; if (!el) return;
+  const mk = PL.markers.find(m => m.idx.includes(i));
+  if (mk) {  // окошко «улетает» в миниатюру над точкой
+    const r = el.getBoundingClientRect(), p = PL.pm.project([mk.s.lon, mk.s.lat]);
+    el.style.transform = `translate(${p.x - (r.left + r.width / 2)}px, ${p.y - 30 - (r.top + r.height / 2)}px) scale(${36 / r.width})`;
+    setTimeout(() => mk.el.classList.add('thumb'), 380);
+  }
+  el.classList.add('off'); setTimeout(() => el.remove(), 450);
+}
 function clampLabels() {
   const pm = PL.pm, W = innerWidth;
   PL.markers.forEach(mk => {
@@ -515,13 +570,15 @@ function clampLabels() {
   });
 }
 function arrive() {
+  showPhoto(PL.leg + 1);
   PL.markers.forEach(mk => { if (mk.idx.includes(PL.leg + 1)) { mk.el.classList.remove('next'); mk.el.classList.add('seen', 'pop'); setTimeout(() => mk.el.classList.remove('pop'), 900); } });
 }
 function tick(now) {
   if (!PL) return;
   let dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
   if (PL.rec) { PL.dtAvg = PL.dtAvg ? PL.dtAvg * 0.9 + dt * 0.1 : dt; dt = PL.dtAvg; }  // при записи шаг ровный: подтормаживание не даёт рывка
-  if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-leg-0')) {
+  if (PL.hold > 0 && !PL.paused) { PL.hold -= dt; if (PL.hold <= 0) { PL.hold = 0; hidePhoto(); } }
+  else if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-leg-0')) {
     const l = PL.legs[PL.leg];
     PL.clock += dt;
     const x = Math.min(1, PL.clock / l.dur), f = l.mode === 'plane' ? x * x * (3 - 2 * x) : 0.85 * x + 0.15 * x * x * (3 - 2 * x);  // самолёт плавно взлетает и садится
@@ -542,7 +599,7 @@ function tick(now) {
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
         $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')} · ${fmtKm(tripKm(PL.t))}`;
-        if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200);
+        if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200 + PL.hold * 1000);
       }
     }
   }
@@ -555,7 +612,8 @@ function stopPlay() {
   if (PL.rec) stopRec(true);
   cancelAnimationFrame(PL.raf);
   try { PL.pm.remove(); } catch (e) { }
-  $('#pmap')?.remove(); $('#player')?.remove(); document.body.classList.remove('playing');
+  Object.values(PL.photos || {}).forEach(p => URL.revokeObjectURL(p.url));
+  $('#pmap')?.remove(); $('#player')?.remove(); $('#plPhoto')?.remove(); document.body.classList.remove('playing');
   PL = null;
 }
 
@@ -594,6 +652,10 @@ function stopRec(cancel) {
   const b = $('#plRec'); if (b) { b.textContent = '🎬'; b.classList.remove('recording'); }
   if (!cancel) toast('🎬 Видео готово');
 }
+function coverDraw(g, img, x, y, w, h, r) {  // фото «заполнением» в скруглённой рамке
+  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight), sw = w / k, sh = h / k;
+  g.save(); roundRect(g, x, y, w, h, r); g.clip(); g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h); g.restore();
+}
 function drawRecFrame() {
   const R = PL?.rec; if (!R) return;
   const pm = PL.pm, { g, cv, sc } = R, src = pm.getCanvas(), k = src.width / src.clientWidth * sc;
@@ -619,7 +681,17 @@ function drawRecFrame() {
     const W = pm.getCanvas().clientWidth, cx = Math.min(Math.max(p.x, tw / 2 + 17), W - tw / 2 - 17);
     g.fillStyle = pop ? ROUTE_COLOR : 'rgba(14,18,30,.85)'; roundRect(g, cx - tw / 2 - 9, p.y + 9, tw + 18, h, 11); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((s, k) => g.fillText(s, cx, p.y + 9 + 4 + 7.5 + 15 * k));
+    const ph = mk.el.classList.contains('thumb') && mkPhoto(mk);
+    if (ph?.img.complete) { g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6; g.fillStyle = '#fff'; roundRect(g, p.x - 19, p.y - 50, 38, 38, 7); g.fill(); g.restore(); coverDraw(g, ph.img, p.x - 17, p.y - 48, 34, 34, 5); }
   });
+  const pop = PL.hold > 0 && mkPhoto(PL.markers.find(m => m.idx.includes(PL.holdIdx)));
+  if (pop?.img.complete) {  // окошко с фото по центру
+    const W = src.clientWidth, H = src.clientHeight, w = Math.min(W - 60, 320), h = w * 0.75, x = (W - w) / 2, y = H * 0.42 - h / 2;
+    const a = Math.min(1, (PHOTO_HOLD - PL.hold) / 0.3, PL.hold / 0.3);
+    g.save(); g.globalAlpha = a; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 24; g.fillStyle = '#fff'; roundRect(g, x - 8, y - 8, w + 16, h + 44, 18); g.fill(); g.restore();
+    g.save(); g.globalAlpha = a; coverDraw(g, pop.img, x, y, w, h, 12);
+    g.fillStyle = '#111'; g.font = '700 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(PL.t.stops[PL.holdIdx].n, W / 2, y + h + 18, w); g.restore();
+  }
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
   g.font = '800 24px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif'; g.fillText(PL.t.name || 'Маршрут', 20, 50);
   const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
