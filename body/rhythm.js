@@ -6,7 +6,7 @@ const $ = s => root.querySelector(s);
 const LS = {get(k,d){try{const v=localStorage.getItem('bm.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bm.'+k,JSON.stringify(v))}catch(e){}}};
 
 // ---------- что двигаем ----------
-const L = '#FF6B3D', Rc = '#00E5FF', L2 = '#FFD23F', R2 = '#C08BFF';
+const L = '#FF2BD6', Rc = '#00E5FF', L2 = '#FFE14D', R2 = '#9D7BFF';
 const two = (a, b, z, k = [['f','arrowleft'],['j','arrowright']]) => [{n:a,s:a,c:L,k:k[0],z},{n:b,s:b,c:Rc,k:k[1],z}];
 // g: группа (тело или лицо), fig: какую фигуру показывать, both: подпись, когда двигать одновременно
 const MODES = {
@@ -690,7 +690,7 @@ function loop(){
   const r = cv.getBoundingClientRect(), W=r.width, H=r.height, hy=H*.84, lw=W/nl, beat=60/G.bpm;
   cx.clearRect(0,0,W,H);
   m.lanes.forEach((ln,i)=>{
-    const x=i*lw; const gr=cx.createLinearGradient(0,0,0,H);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,hexA(ln.c,.14));
+    const x=i*lw; const gr=cx.createLinearGradient(0,0,0,H);gr.addColorStop(0,hexA(ln.c,.06));gr.addColorStop(1,hexA(ln.c,.32));
     cx.fillStyle=gr; cx.fillRect(x+4,0,lw-8,H);
     cx.fillStyle='rgba(255,255,255,.05)'; for(let k=1;k<6;k++) cx.fillRect(x+4,H*k/6,lw-8,1);
   });
@@ -700,8 +700,8 @@ function loop(){
   const pulse = Math.max(0,1-((t%beat+beat)%beat)/beat*3);
   m.lanes.forEach((ln,i)=>{
     const x=i*lw+10, w=lw-20, fl=Math.max(0,1-(t-G.flash[i])/.25), on=G.held.has(i);
-    cx.lineWidth=3+pulse*2; cx.strokeStyle=hexA(ln.c,.55+pulse*.4+fl*.4); cx.fillStyle=hexA(ln.c,.12+fl*.5+(on?.25:0));
-    rr(x,hy-22,w,44,16); cx.fill(); cx.stroke();
+    cx.lineWidth=4+pulse*2; cx.strokeStyle=hexA(ln.c,.85+pulse*.15); cx.fillStyle=hexA(ln.c,.22+fl*.6+(on?.35:0)); cx.shadowColor=ln.c; cx.shadowBlur=10+pulse*14+fl*20;
+    rr(x,hy-22,w,44,16); cx.fill(); cx.stroke(); cx.shadowBlur=0;
     if(fl>0){cx.strokeStyle=hexA(ln.c,fl);cx.lineWidth=2;for(let k=0;k<6;k++){const a=k/6*Math.PI*2+t*2,R1=34+(1-fl)*20,cX=x+w/2;cx.beginPath();cx.moveTo(cX+Math.cos(a)*R1*.6,hy+Math.sin(a)*R1*.4);cx.lineTo(cX+Math.cos(a)*R1,hy+Math.sin(a)*R1*.7);cx.stroke()}}
   });
   // плитки
@@ -721,11 +721,11 @@ function loop(){
     if(joined && Math.abs(pr.l-n.l)===1){                 // соседние дорожки: одна общая плитка через границу
       if(!n.lead){cx.globalAlpha=1;continue}
       const x2=pr.l*lw+14+w, gr=cx.createLinearGradient(x,0,x2,0); gr.addColorStop(0,ln.c); gr.addColorStop(1,nm.lanes[pr.l].c);
-      cx.fillStyle=gr; rr(x,y-18,x2-x,36,16); cx.fill();
+      cx.shadowColor='#fff'; cx.shadowBlur=18; cx.fillStyle=gr; rr(x,y-18,x2-x,36,16); cx.fill(); cx.shadowBlur=0;
       cx.fillStyle='rgba(255,255,255,.35)'; rr(x+8,y-14,x2-x-16,8,4); cx.fill();
       label(nm.both[[n.l,pr.l].join(',')]||'Вместе',(x+x2)/2,y+2,x2-x-16);
     }else{
-      cx.fillStyle=ln.c; rr(x,y-16,w,32,14); cx.fill();
+      cx.shadowColor=ln.c; cx.shadowBlur=20; cx.fillStyle=ln.c; rr(x,y-16,w,32,14); cx.fill(); cx.shadowBlur=0;
       cx.fillStyle='rgba(255,255,255,.35)'; rr(x+6,y-13,w-12,8,4); cx.fill();
       if(joined){                                          // дальние дорожки: перемычка между плитками
         if(n.lead){ const x2=pr.l*lw+14; cx.fillStyle='rgba(255,255,255,.55)'; cx.fillRect(x+w,y-4,x2-x-w,8);
