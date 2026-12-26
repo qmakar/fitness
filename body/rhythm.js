@@ -6,7 +6,7 @@ const $ = s => root.querySelector(s);
 const LS = {get(k,d){try{const v=localStorage.getItem('bm.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bm.'+k,JSON.stringify(v))}catch(e){}}};
 
 // ---------- что двигаем ----------
-const L = '#ff6b4a', Rc = '#5cc8ff', L2 = '#ffb35c', R2 = '#8f8cff';
+const L = '#E0956A', Rc = '#4FB5C8', L2 = '#C99B36', R2 = '#8DB4DA';
 const two = (a, b, z, k = [['f','arrowleft'],['j','arrowright']]) => [{n:a,s:a,c:L,k:k[0],z},{n:b,s:b,c:Rc,k:k[1],z}];
 // g: группа (тело или лицо), fig: какую фигуру показывать, both: подпись, когда двигать одновременно
 const MODES = {
@@ -112,21 +112,21 @@ const css = `
 #rhythmApp .file input{position:absolute;opacity:0;width:1px;height:1px}
 #rhythmApp .toggle{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
 #rhythmApp .toggle input{width:22px;height:22px;accent-color:var(--acc)}
-.rgame{position:fixed;inset:0;z-index:10;background:#141a30;color:#fff;display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none}
+.rgame{position:fixed;inset:0;z-index:10;background:#0E1F35;color:#fff;display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none}
 .rgame[hidden]{display:none}
 .rgame .rtop{display:flex;align-items:center;gap:12px;padding:12px 16px 6px;max-width:760px;width:100%;margin:0 auto}
 .rgame .rtop b{font-family:Fraunces,Georgia,serif;font-size:16px;flex:1}
 .rgame .rbar{max-width:760px;width:calc(100% - 32px);margin:0 auto;height:10px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden}
-.rgame .rbar div{height:100%;width:0;background:linear-gradient(90deg,#5cc8ff,#ff6b4a);transition:width .2s}
-.rgame .rinfo{display:flex;justify-content:space-between;max-width:760px;width:calc(100% - 32px);margin:6px auto 0;font-weight:700;font-size:14px;color:#c4cbe3}
-.rgame .rinfo span:last-child{color:#ffb35c}
+.rgame .rbar div{height:100%;width:0;background:linear-gradient(90deg,#1F8FA8,#06D5E0);transition:width .2s}
+.rgame .rinfo{display:flex;justify-content:space-between;max-width:760px;width:calc(100% - 32px);margin:6px auto 0;font-weight:700;font-size:14px;color:#C8DAEB}
+.rgame .rinfo span:last-child{color:#5FE6ED}
 .rgame canvas{flex:1;width:100%;max-width:760px;margin:0 auto;min-height:0;display:block}
-.rgame .rprog{max-width:760px;width:calc(100% - 32px);margin:6px auto 0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;font-size:13px;font-weight:600;color:#8d96b5}
+.rgame .rprog{max-width:760px;width:calc(100% - 32px);margin:6px auto 0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;font-size:13px;font-weight:600;color:#8fa6bf}
 .rgame .rprog span{flex:none;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.06)}
-.rgame .rprog span.on{background:#fff;color:#151a2b}.rgame .rprog span.done{color:#5f6886;text-decoration:line-through}
-.rgame .rnext{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#fff;color:#151a2b;border-radius:20px;padding:14px 20px;text-align:center;width:min(90vw,420px);box-shadow:0 10px 40px rgba(0,0,0,.4);pointer-events:none;z-index:2}
+.rgame .rprog span.on{background:#fff;color:#0E1F35}.rgame .rprog span.done{color:#5d7590;text-decoration:line-through}
+.rgame .rnext{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#fff;color:#0E1F35;border-radius:20px;padding:14px 20px;text-align:center;width:min(90vw,420px);box-shadow:0 10px 40px rgba(0,0,0,.4);pointer-events:none;z-index:2}
 .rgame .rnext b{display:block;font-family:Fraunces,Georgia,serif;font-size:24px;margin:2px 0}
-.rgame .rnext small{color:#596075;font-size:14px}
+.rgame .rnext small{color:#5d6e85;font-size:14px}
 #rhythmApp .seg2{display:inline-flex;background:var(--card);border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap}
 #rhythmApp .seg2 button{border:0;background:none;border-radius:10px;padding:10px 14px;min-height:44px;font-weight:700}
 #rhythmApp .seg2 button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -136,11 +136,11 @@ const css = `
 .rgame .rfig{height:22vh;min-height:110px;max-width:760px;width:100%;margin:0 auto}
 .rgame.auto .rfig{height:32vh}
 .rgame .rfig svg{width:100%;height:100%;display:block}
-.rgame .rfig path{fill:#3b4770;stroke:#141a30;stroke-width:1.5}
-.rgame .rfig .fbase{fill:#3b4770}.rgame .rfig .fdeco{fill:#2f3a5c}.rgame .rfig .fhair{fill:#262f4d}.rgame .rfig .fpup{fill:#141a30}.rgame .rfig .fol{fill:none;stroke:#9aa8d0;opacity:.5;stroke-width:2}
-.rgame .rfig .rol{fill:none;stroke:#9aa8d0;opacity:.5;stroke-width:2;vector-effect:non-scaling-stroke}
+.rgame .rfig path{fill:#2C5F8D;stroke:#0E1F35;stroke-width:1.5}
+.rgame .rfig .fbase{fill:#2C5F8D}.rgame .rfig .fdeco{fill:#23557F}.rgame .rfig .fhair{fill:#0F3150}.rgame .rfig .fpup{fill:#0E1F35}.rgame .rfig .fol{fill:none;stroke:#6E9BC4;opacity:.5;stroke-width:2}
+.rgame .rfig .rol{fill:none;stroke:#6E9BC4;opacity:.5;stroke-width:2;vector-effect:non-scaling-stroke}
 .rgame .pads{display:grid;gap:8px;max-width:760px;width:100%;margin:0 auto;padding:8px 12px calc(14px + env(safe-area-inset-bottom))}
-.rgame .pad{border:0;border-radius:18px;min-height:76px;font-weight:700;font-size:15px;color:#151a2b;opacity:.85;touch-action:none}
+.rgame .pad{border:0;border-radius:18px;min-height:76px;font-weight:700;font-size:15px;color:#0E1F35;opacity:.85;touch-action:none}
 .rgame .pad.on{opacity:1;transform:scale(.97);filter:brightness(1.15)}
 .rgame .rbtn{border:0;background:rgba(255,255,255,.1);color:#fff;border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;font-weight:600}
 .rgame .rend{position:absolute;inset:0;background:rgba(14,18,34,.94);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -150,7 +150,7 @@ const css = `
 .rgame .rstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .rgame .rstats div{background:rgba(255,255,255,.07);border-radius:14px;padding:10px}
 .rgame .rstats b{display:block;font-family:Fraunces,Georgia,serif;font-size:22px}
-.rgame .rstats small{color:#c4cbe3}
+.rgame .rstats small{color:#C8DAEB}
 .rgame .rcount{position:absolute;left:0;right:0;top:40%;text-align:center;font-family:Fraunces,Georgia,serif;font-size:64px;pointer-events:none}
 `;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
@@ -193,7 +193,7 @@ game.innerHTML = `
   <div class="pads" id="gPads"></div>
   <div class="rcount" id="gMsg"></div>
   <div class="rend" id="gEnd" hidden><div>
-    <h2 id="eTitle">Разминка готова</h2><p id="eSub" style="color:#c4cbe3"></p>
+    <h2 id="eTitle">Разминка готова</h2><p id="eSub" style="color:#C8DAEB"></p>
     <div class="rstats"><div><b id="eP">0</b><small>Точно</small></div><div><b id="eG">0</b><small>Хорошо</small></div><div><b id="eM">0</b><small>Мимо</small></div></div>
     <div class="row" style="justify-content:center"><button class="btn" id="eAgain">Ещё раз</button><button class="btn ghost" id="eClose" style="color:#fff;border-color:rgba(255,255,255,.25)">Закрыть</button></div>
   </div></div>`;
@@ -246,7 +246,8 @@ $('#rFile').onchange = async e=>{
     decodeCtx = decodeCtx || new (window.AudioContext||window.webkitAudioContext)();
     const buf = await decodeCtx.decodeAudioData(await f.arrayBuffer());
     const an = analyze(buf);
-    S.file = {name:f.name.replace(/\.[^.]+$/,'').slice(0,60), buf, bpm:Math.round(an.bpm), beats:an.beats};
+    if(S.file?.url) URL.revokeObjectURL(S.file.url);
+    S.file = {name:f.name.replace(/\.[^.]+$/,'').slice(0,60), url:URL.createObjectURL(f), buf, bpm:Math.round(an.bpm), beats:an.beats};
     S.style = 'file';
     $('#rFileInfo').textContent = `Готово: ${Math.round(buf.duration)} секунд, около ${S.file.bpm} ударов в минуту.`;
     renderSet(); previewBpm();
@@ -310,12 +311,12 @@ function Synth(ctx, out, styleId){
     gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(v,t+.01);gn.gain.setValueAtTime(v*.8,t+r*.6);gn.gain.linearRampToValueAtTime(0,t+r);
     o.connect(f);o2.connect(f);f.connect(gn).connect(out);o.start(t);o2.start(t);o.stop(t+r+.05);o2.stop(t+r+.05)}
   const chordAt = beat => { const b=((beat%st.clen)+st.clen)%st.clen; return st.chords.find(c=>b>=c.t&&b<c.t+c.d); };
-  let step=0, next=0, timer=null, t0=0, mi=0, mloop=0;
-  function sched(){
-    const until = ctx.currentTime + .15;
+  let step=0, next=0, timer=null, t0=0, mi=0, mloop=0, LOOP=false;
+  function sched(lim){
+    const until = lim ?? ctx.currentTime + .15;
     while(next < until){
       const i=step%16, bar=Math.floor(step/16), t=next+(i%2?P.swing*s16:0);
-      if(bar===0){ if(i%4===0) hat(t,.35); }
+      if(bar===0 && !LOOP){ if(i%4===0) hat(t,.35); }
       else if(st.mel){
         const beat=(step-16)/4, c=chordAt(beat), cn=chordNotes(c.c);
         if(P.k[i]==='x') kick(t);
@@ -338,13 +339,15 @@ function Synth(ctx, out, styleId){
       while(true){
         const n=st.notes[mi], at=t0+4*spb+(mloop*st.len+n.t)*spb;
         if(at>=until) break;
-        if(n.m!=null) lead(at, n.m, n.d*spb);
+        if(n.m!=null && at>=0) lead(at, n.m, n.d*spb);
         mi++; if(mi>=st.notes.length){mi=0;mloop++}
       }
     }
   }
   return {
-    start(s){ t0=next=s; step=0; mi=0; mloop=0; sched(); timer=setInterval(sched,25); },
+    start(s){ t0=next=s; step=0; mi=0; mloop=0; sched(); timer=setInterval(()=>sched(),25); },
+    // LOOP: без отсчёта, мелодия сдвинута так же, как в игре, чтобы кусок можно было крутить по кругу
+    render(until, loop){ LOOP=!!loop; t0=next=0; step=0; mi=0; mloop=loop?-1:0; sched(until); },
     stop(){ clearInterval(timer); }
   };
 }
@@ -442,30 +445,46 @@ function paintFig(t){
 const G = {blocks:[], cb:0, ctx:null, synth:null, src:null, t0:0, notes:[], moves:0, done:0, combo:0, maxc:0, p:0, gd:0, m:0, paused:false, raf:0, held:new Set(), flash:[], msg:null, bpm:100, lat:0, ended:false};
 const cv = g('#gCv'), cx = cv.getContext('2d');
 const APPROACH = {easy:2.1, mid:1.7, hard:1.4};
-const now = () => G.ctx.currentTime - G.t0 - G.lat;
+// Музыка играет обычным аудио-элементом (как видео): так iPhone не глушит её в беззвучном режиме и в приложениях.
+const player = new Audio(); player.setAttribute('playsinline',''); player.preload='auto';
+let clock = {last:-1, at:0}, songUrl = null;
+const now = () => { if(!G.live) return -1; const ct = player.currentTime;
+  if(G.loopDur && ct < clock.last - 1) G.loops++;            // музыка пошла на новый круг
+  const base = (G.loops||0)*(G.loopDur||0) - G.t0;
+  if(player.paused || G.paused){ clock.last = ct; return base + ct; }
+  if(ct !== clock.last){ clock.last = ct; clock.at = performance.now(); }
+  return base + clock.last + Math.min(.5,(performance.now()-clock.at)/1000); };
 
-// iPhone в беззвучном режиме глушит звук сайта. Тихий аудио-элемент и audioSession переводят звук в режим "как у видео".
-let unlockEl = null;
-function silentWav(){const n=8000,b=new Uint8Array(44+n),v=new DataView(b.buffer),w=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+function silentWav(){const n=4000,b=new Uint8Array(44+n),v=new DataView(b.buffer),w=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);b.fill(128,44);
   let s='';b.forEach(x=>s+=String.fromCharCode(x));return 'data:audio/wav;base64,'+btoa(s)}
-function unlockAudio(){
-  try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){}
-  try{ unlockEl = unlockEl || new Audio(silentWav()); unlockEl.loop=true; unlockEl.setAttribute('playsinline',''); unlockEl.play().catch(()=>{}); }catch(e){}
+function wavBlob(buf){const d=buf.getChannelData(0),n=d.length,sr=buf.sampleRate,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*0x8000:x*0x7fff,true)}
+  return new Blob([b],{type:'audio/wav'})}
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+function period(st){ if(!st.mel) return 16; let p=st.len*st.clen/gcd(st.len,st.clen); while(p%4) p*=2; return p; }
+async function renderSong(styleId){
+  const st = STYLES.find(s=>s.id===styleId), dur = period(st)*60/st.bpm;
+  const OAC = window.OfflineAudioContext||window.webkitOfflineAudioContext, sr = 24000;
+  const oc = new OAC(1, Math.ceil(sr*dur), sr);
+  const comp = oc.createDynamicsCompressor(), master = oc.createGain();
+  master.gain.value = 1; master.connect(comp); comp.connect(oc.destination);
+  Synth(oc, master, styleId).render(dur, true);
+  const buf = await new Promise((ok,no)=>{ const p = oc.startRendering(); if(p&&p.then) p.then(ok,no); else oc.oncomplete = e=>ok(e.renderedBuffer); });
+  return wavBlob(buf);
 }
-const curBlock = () => { if(!G.blocks?.length) return 0; const t=G.ctx?now():0; let i=0; G.blocks.forEach((b,k)=>{if(t>=b.at)i=k}); return i; };
+const curBlock = () => { if(!G.blocks?.length) return 0; const t=now(); let i=0; G.blocks.forEach((b,k)=>{if(t>=b.at)i=k}); return i; };
 const curMode = () => G.blocks?.length ? G.blocks[G.cb||0].mode : S.mode;
 
 function start(){
   const sq = seq(); if(!sq.length) return;
   closeGame(true);
-  unlockAudio();
-  G.ctx = new (window.AudioContext||window.webkitAudioContext)();
-  G.ctx.resume?.().catch(()=>{});
-  const comp = G.ctx.createDynamicsCompressor(), master = G.ctx.createGain();
-  master.gain.value = 1; master.connect(comp); comp.connect(G.ctx.destination);
-  G.lat = (G.ctx.outputLatency||G.ctx.baseLatency||0);
-  G.t0 = G.ctx.currentTime + .3;
+  const run = G.run = (G.run||0)+1;
+  // в момент нажатия "разблокируем" аудио-элемент тишиной: потом iPhone разрешит включить на нём музыку
+  try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){}
+  player.src = silentWav(); player.play().catch(()=>{});
+  G.live = false; G.t0 = 0; G.loops = 0; G.loopDur = 0;
   const per = S.kind==='combo' ? S.per : (S.style==='file' ? 400 : S.count);
   let gen, T, title;
   if(S.style==='file' && S.file){
@@ -474,13 +493,12 @@ function start(){
     T = x => { const i=Math.floor(x); return beatAt(i)+(beatAt(i+1)-beatAt(i))*(x-i); };
     gen = (beat, nl, k) => makeChart(beatAt, b.length, nl, S.diff, per, 7+k, null, Math.round(beat/4));
     G.bpm = S.file.bpm; title = S.file.name;
-    const src = G.ctx.createBufferSource(); src.buffer = S.file.buf; src.connect(master); src.start(G.t0); G.src = src;
+    G.t0 = 0;
   }else{
     const st = STYLES.find(s=>s.id===S.style), spb = 60/st.bpm;
     T = x => x*spb;
     gen = (beat, nl, k) => st.mel ? makeMelChart(st, nl, S.diff, per, st.bpm*7+nl+k*13, beat) : makeChart(i=>i*spb, 100000, nl, S.diff, per, st.bpm*7+nl+k*13, null, Math.round(beat/4));
     G.bpm = st.bpm; title = st.n;
-    G.synth = Synth(G.ctx, master, S.style); G.synth.start(G.t0);
   }
   // части по очереди: между ними один пустой такт с подсказкой
   let beat = 4, notes = [], moves = 0; const blocks = [];
@@ -504,6 +522,23 @@ function start(){
   game.hidden = false; game.classList.toggle('auto',S.auto); document.body.style.overflow='hidden';
   resize(); switchBlock(0); hud(); loop();
   g('#gPause').focus();
+  // готовим музыку и включаем
+  g('#gMsg').innerHTML = '<span style="font-size:20px">Готовлю музыку…</span>';
+  (async()=>{
+    try{
+      let url;
+      if(S.style==='file' && S.file){ url = S.file.url; player.loop = false; }
+      else { const st = STYLES.find(x=>x.id===S.style), blob = await renderSong(S.style); if(run!==G.run) return; if(songUrl) URL.revokeObjectURL(songUrl); url = songUrl = URL.createObjectURL(blob); player.loop = true; G.loopDur = period(st)*60/st.bpm; }
+      player.src = url; player.currentTime = 0; clock = {last:0, at:performance.now()}; G.loops = 0;
+      await player.play();
+      if(run!==G.run) return;
+      G.live = true; g('#gMsg').textContent = '';
+    }catch(e){
+      if(run!==G.run) return;
+      g('#gMsg').innerHTML = '<button class="btn" id="gSound" style="font-size:18px;pointer-events:auto">Включить музыку</button>';
+      g('#gSound').onclick = ()=>{ player.play().then(()=>{G.live=true;g('#gMsg').textContent=''}).catch(()=>{ g('#gMsg').innerHTML='<span style="font-size:16px">Телефон не дал включить звук. Попробуй открыть сайт в Safari.</span>'; G.live=true; }); };
+    }
+  })();
 }
 function switchBlock(i){
   G.cb = i; const m = MODES[G.blocks[i].mode], nl = m.lanes.length;
@@ -531,7 +566,7 @@ function judge(n, kind){
   hud();
 }
 function press(l){
-  if(!G.ctx||G.paused||G.ended) return;
+  if(!G.live||G.paused||G.ended) return;
   const t = now(); G.held.add(l); padOn(l,true);
   let best=null, bd=1;
   for(const n of G.notes){ if(n.l!==l||n.judged) continue; const d=Math.abs(n.t-t); if(d<bd){bd=d;best=n} if(n.t>t+.3)break; }
@@ -539,7 +574,7 @@ function press(l){
 }
 function release(l){
   G.held.delete(l); padOn(l,false);
-  if(!G.ctx) return; const t=now();
+  if(!G.live) return; const t=now();
   for(const n of G.notes) if(n.l===l && n.holding){ n.holding=false; if(t < n.t+n.d-.15){ n.early=true; G.msg={t, k:'early'}; if(n.judged==='perfect'){G.p--;G.gd++} } }
 }
 function padOn(l,on){ g(`.pad[data-l="${l}"]`)?.classList.toggle('on',on); }
@@ -605,7 +640,7 @@ function loop(){
       if(joined){                                          // дальние дорожки: перемычка между плитками
         if(n.lead){ const x2=pr.l*lw+14; cx.fillStyle='rgba(255,255,255,.55)'; cx.fillRect(x+w,y-4,x2-x-w,8);
           const txt=nm.both[[n.l,pr.l].join(',')]||'Вместе'; cx.font='800 14px Inter,sans-serif'; const tw=cx.measureText(txt).width+18, mx=(x+w+x2)/2;
-          cx.fillStyle='#fff'; rr(mx-tw/2,y-14,tw,28,14); cx.fill(); cx.fillStyle='#151a2b'; cx.fillText(txt,mx,y+1); }
+          cx.fillStyle='#fff'; rr(mx-tw/2,y-14,tw,28,14); cx.fill(); cx.fillStyle='#0E1F35'; cx.fillText(txt,mx,y+1); }
       }else label(ln.s,x+w/2,y+2,w-10);
     }
     cx.globalAlpha=1;
@@ -613,11 +648,11 @@ function loop(){
   // отсчёт и оценка
   if(G.msg && t-G.msg.t<.5){
     const k=G.msg.k, txt={perfect:'Точно!',good:'Хорошо',miss:'Мимо',early:'Рано отпустил(а)'}[k];
-    cx.globalAlpha=1-(t-G.msg.t)/.5; cx.fillStyle={perfect:'#4fd1a5',good:'#ffb35c',miss:'#9aa6c7',early:'#ff8a8a'}[k];
+    cx.globalAlpha=1-(t-G.msg.t)/.5; cx.fillStyle={perfect:'#4fd1a5',good:'#E0B85A',miss:'#9aa6c7',early:'#E0956A'}[k];
     cx.font='600 28px Fraunces,Georgia,serif'; cx.fillText(txt,W/2,hy-110-(t-G.msg.t)*40); cx.globalAlpha=1;
   }
 }
-function label(txt,x,y,max){let f=16;cx.font=`800 ${f}px Inter,sans-serif`;while(f>11&&cx.measureText(txt).width>max){f--;cx.font=`800 ${f}px Inter,sans-serif`}cx.fillStyle='#151a2b';cx.fillText(txt,x,y)}
+function label(txt,x,y,max){let f=16;cx.font=`800 ${f}px Inter,sans-serif`;while(f>11&&cx.measureText(txt).width>max){f--;cx.font=`800 ${f}px Inter,sans-serif`}cx.fillStyle='#0E1F35';cx.fillText(txt,x,y)}
 function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${Math.max(0,Math.min(1,a))})`}
 function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
 
@@ -632,17 +667,16 @@ function finish(){
   if(!S.auto){const b=LS.get('r.best',{});if(!b[key()]||acc>b[key()]){b[key()]=acc;LS.set('r.best',b)}renderSet()}
   setTimeout(()=>{ if(G.ended) stopAudio(); }, 600);
 }
-function stopAudio(){ try{G.synth?.stop();G.src?.stop()}catch(e){} G.synth=null;G.src=null; try{unlockEl?.pause()}catch(e){} }
+function stopAudio(){ try{ player.pause(); }catch(e){} }
 function closeGame(silent){
   cancelAnimationFrame(G.raf); stopAudio();
-  if(G.ctx){G.ctx.close().catch(()=>{});G.ctx=null}
+  G.live=false; G.run=(G.run||0)+1;
   if(!silent){game.hidden=true;document.body.style.overflow='';$('#rStart').focus()}
 }
 function pause(on){
-  if(!G.ctx||G.ended) return;
+  if(!G.live||G.ended) return;
   G.paused = on ?? !G.paused;
-  G.paused ? G.ctx.suspend() : G.ctx.resume();
-  try{ G.paused ? unlockEl?.pause() : unlockEl?.play().catch(()=>{}); }catch(e){}
+  if(G.paused) player.pause(); else { clock={last:-1,at:0}; player.play().catch(()=>{}); }
   g('#gPause').textContent = G.paused?'Продолжить':'Пауза';
   g('#gMsg').textContent = G.paused?'Пауза':'';
 }
