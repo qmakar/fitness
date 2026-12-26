@@ -234,7 +234,9 @@ function chaikin(cs, n) {  // скругляем углы дороги, чтоб
 }
 const legWeight = l => { const k = Math.log10((l.km || 1) + 1); return l.mode === 'plane' ? 1.6 + 0.5 * k : 0.9 + 0.75 * k; };
 const lerpAng = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
-const pset = () => ({ speed: 1, size: 1, style: 'dark', ...(S.settings.trip || {}) });
+const pset = () => { const p = { speed: 1, style: 'dark', sizes: {}, ...(S.settings.trip || {}) }; p.sizes ||= {}; return p; };
+/* размер транспорта: свой у участка (если задан) → общий для вида транспорта → 1 */
+const vehSize = i => { const l = PL.t.legs[i]; return l.size ?? PL.P.sizes[l.mode] ?? 1; };
 function savePset(p) { S.settings.trip = p; save(); }
 
 async function playTrip(t) {
@@ -305,7 +307,8 @@ function buildPanel() {
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
     <div class="pl-sl"><span>Скорость</span><input type="range" id="plSpd" min="0.5" max="3" step="0.25" value="${P.speed}"><b id="plSpdV">×${P.speed}</b></div>
     <div class="pl-len" id="plLen"></div>
-    <div class="pl-sl"><span>Размер транспорта</span><input type="range" id="plSize" min="0.6" max="1.8" step="0.05" value="${P.size}"><b id="plSizeV">${P.size.toFixed(2)}</b></div>
+    <div class="pl-sl"><span id="plSizeL">Размер</span><input type="range" id="plSize" min="0.5" max="2" step="0.05" value="1"><b id="plSizeV">1.00</b></div>
+    <div class="seg pl-scope" id="plScope"><button data-sc="mode" class="on" id="plScMode">Все</button><button data-sc="leg" id="plScLeg">Только этот участок</button></div>
     <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plMap" class="pl-b">${MAP_STYLES[P.style].n}</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
     <div class="pl-attr">© OpenFreeMap · © OpenStreetMap · маршруты OSRM</div>`;
   document.body.appendChild(panel);
@@ -315,7 +318,17 @@ function buildPanel() {
   const showLen = () => { $('#plLen').textContent = `Длина ролика: ${fmtLen(PL.total)}`; };
   $('#plSpd').oninput = e => { P.speed = +e.target.value; $('#plSpdV').textContent = '×' + P.speed; savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; showLen(); };
   showLen();
-  $('#plSize').oninput = e => { P.size = +e.target.value; $('#plSizeV').textContent = P.size.toFixed(2); savePset(P); if (PL.vehEl) sizeVeh(); };
+  $('#plSize').oninput = e => {
+    const v = +e.target.value, l = PL.t.legs[PL.leg];
+    if (PL.scope === 'leg') l.size = v; else { P.sizes[l.mode] = v; delete l.size; }
+    $('#plSizeV').textContent = v.toFixed(2); savePset(P); save(); if (PL.vehEl) sizeVeh();
+  };
+  $('#plScope').querySelectorAll('[data-sc]').forEach(b => b.onclick = () => {
+    PL.scope = b.dataset.sc; const l = PL.t.legs[PL.leg];
+    if (PL.scope === 'mode') { delete l.size; save(); }        // вернули участок к общему размеру
+    else if (l.size == null) { l.size = P.sizes[l.mode] ?? 1; save(); }
+    sizeUi(); sizeVeh();
+  });
   $('#plMap').onclick = () => { P.style = P.style === 'dark' ? 'bright' : 'dark'; savePset(P); $('#plMap').textContent = MAP_STYLES[P.style].n; PL.pm.setStyle(MAP_STYLES[P.style].url); };
   $('#plRec').onclick = () => PL.rec ? stopRec(false) : startRec();
   $('#plBar').onclick = e => {
@@ -335,8 +348,16 @@ const ICON = { plane: { src: 'img/plane.png', w: 62, h: 62, rot: 45 }, bus: { sr
   train: { src: 'img/train.png', w: 84, h: 38, face: 1 }, ferry: { src: 'img/ferry.png', w: 66, h: 59, face: -1 }, walk: { src: 'img/walk.png', w: 30, h: 52, face: -1 } };
 const iconImg = {};
 const getIcon = m => iconImg[m] ||= Object.assign(new Image(), { src: ICON[m].src });
+function sizeUi() {  // подпись и положение ползунка для транспорта текущего участка
+  const l = PL.t.legs[PL.leg], m = MODES[l.mode];
+  PL.scope = l.size != null ? 'leg' : 'mode';
+  $('#plSizeL').textContent = `Размер ${m.e}`;
+  $('#plScMode').textContent = { plane: 'Все самолёты', bus: 'Все автобусы', car: 'Все машины', train: 'Все поезда', ferry: 'Все паромы', walk: 'Все пешком' }[l.mode];
+  $('#plScope').querySelectorAll('[data-sc]').forEach(b => b.classList.toggle('on', b.dataset.sc === PL.scope));
+  const v = vehSize(PL.leg); $('#plSize').value = v; $('#plSizeV').textContent = v.toFixed(2);
+}
 function sizeVeh() {
-  const l = PL.legs[PL.leg], vb = PL.vehEl.querySelector('.vbody'), k = PL.P.size;
+  const l = PL.legs[PL.leg], vb = PL.vehEl.querySelector('.vbody'), k = vehSize(PL.leg);
   if (PL.is3d) { const S = Vehicle3D.size * k; vb.style.width = vb.style.height = S + 'px'; PL.vcv.style.width = PL.vcv.style.height = S + 'px'; }
   else { const ic = ICON[l.mode]; vb.style.width = ic.w * k + 'px'; vb.style.height = ic.h * k + 'px'; }
 }
@@ -380,7 +401,7 @@ function startLeg(jump) {
   PL.vehEl.classList.toggle('is3d', PL.is3d);
   if (PL.is3d) { PL.vcv ||= Object.assign(document.createElement('canvas'), { className: 'v3d' }); vb.replaceChildren(PL.vcv); PL.vkey = ''; }
   else vb.replaceChildren(getIcon(l.mode));
-  sizeVeh(); vb.style.filter = PL.is3d ? '' : vb.style.filter;
+  sizeVeh(); sizeUi(); vb.style.filter = PL.is3d ? '' : vb.style.filter;
   frameLeg(l, jump);
   const h0 = aheadHeading(l, 0); if (h0) PL.head = h0.h;
   PL.face = null; PL.faceAcc = 0;
@@ -395,7 +416,7 @@ function frameLeg(l, jump) {
   const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
   const opts = { center: c.center, zoom: c.zoom, pitch, bearing: 0 };
   if (jump) pm.jumpTo(opts);
-  else { const d = Math.max(600, Math.min(1800, l.dur * 1000 * 0.45)); pm.flyTo({ ...opts, duration: d, curve: 1.3, essential: true }); }
+  else { const d = plane ? Math.max(500, Math.min(900, l.dur * 1000 * 0.3)) : Math.max(600, Math.min(1800, l.dur * 1000 * 0.45)); pm.flyTo({ ...opts, duration: d, curve: 1.3, essential: true }); }
 }
 function posAt(l, f) {
   const d = f * l.len, cs = l.coords, cum = l.cum;
@@ -412,7 +433,7 @@ function updateTrail(f) {
   if (pm.getLayer('trip-cur')) { pm.setPaintProperty('trip-cur', 'line-gradient', g(ROUTE_COLOR)); pm.setPaintProperty('trip-cur-case', 'line-gradient', g('rgba(255,255,255,0.55)')); }
   const tot = PL.total, done = PL.legs.slice(0, PL.leg).reduce((s, x) => s + x.dur, 0) + l.dur * f;
   $('#plFill').style.width = (PL.phase === 'end' ? 100 : done / tot * 100) + '%';
-  const km = PL.done.reduce((s, x) => s + (x.km || 0), 0) + (l.km || 0) * f;
+  const km = PL.phase === 'end' ? tripKm(PL.t) : PL.done.reduce((s, x) => s + (x.km || 0), 0) + (l.km || 0) * f;
   $('#plKm').textContent = `${fmtKm(Math.round(km))} из ${fmtKm(tripKm(PL.t))}`;
 }
 function arrive() {
@@ -424,12 +445,16 @@ function tick(now) {
   if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-cur')) {
     const l = PL.legs[PL.leg];
     PL.clock += dt;
-    const x = Math.min(1, PL.clock / l.dur), f = 0.85 * x + 0.15 * x * x * (3 - 2 * x);
+    const x = Math.min(1, PL.clock / l.dur), f = l.mode === 'plane' ? x * x * (3 - 2 * x) : 0.85 * x + 0.15 * x * x * (3 - 2 * x);  // самолёт плавно взлетает и садится
     const q = posAt(l, f);
     PL.veh.setLngLat(q.p);
     const hh = aheadHeading(l, f);
     if (hh) PL.head = lerpAng(PL.head, hh.h, 1 - Math.exp(-dt * (l.mode === 'plane' ? 2.5 : 1.8)));
     PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
+    { // транспорт у края экрана — камера мягко догоняет, чтобы он не пропадал
+      const p = PL.pm.project(q.p), W = innerWidth, H = innerHeight;
+      if ((p.x < 30 || p.x > W - 30 || p.y < 60 || p.y > H - 340) && !PL.pm.isMoving()) PL.pm.easeTo({ center: q.p, duration: 700, essential: true });
+    }
     if (PL.is3d) showFrame(l.mode, PL.head, PL.alt); else placeIcon(l, f, dt, hh ? hh.dx : 0);
     updateTrail(f);
     if (x >= 1) {
@@ -493,7 +518,7 @@ function drawRecFrame() {
   const pm = PL.pm, { g, cv, sc } = R, src = pm.getCanvas(), k = src.width / src.clientWidth * sc;
   g.drawImage(src, 0, 0, cv.width, cv.height);
   g.save(); g.scale(k, k);
-  const l = PL.legs[PL.leg], pos = PL.vpos || l.coords[0], size = PL.P.size;
+  const l = PL.legs[PL.leg], pos = PL.vpos || l.coords[0], size = vehSize(PL.leg);
   if (pos) {
     const p = pm.project(pos);
     g.save(); g.translate(p.x, p.y);
