@@ -313,14 +313,18 @@ function startLeg() {
   $('#plLeg').innerHTML = `<span class="pl-e">${MODES[l.mode].e}</span> ${esc(a.n)} → ${esc(b.n)} <span class="pl-d">${fmtKm(l.km || 0)}</span>`;
   const ic = ICON[l.mode], vb = PL.vehEl.querySelector('.vbody');
   PL.vehEl.dataset.m = l.mode;
-  vb.replaceChildren(getIcon(l.mode)); vb.style.width = ic.w + 'px'; vb.style.height = ic.h + 'px';
+  PL.is3d = !!window.Vehicle3D?.has(l.mode);  // 3D-модель (three.js); если устройство не умеет — иконка
+  PL.vehEl.classList.toggle('is3d', PL.is3d);
+  if (PL.is3d) { PL.vcv ||= Object.assign(document.createElement('canvas'), { className: 'v3d' }); vb.replaceChildren(PL.vcv); vb.style.width = vb.style.height = Vehicle3D.size + 'px'; PL.vcv.style.width = PL.vcv.style.height = Vehicle3D.size + 'px'; PL.vkey = ''; }
+  else { vb.replaceChildren(getIcon(l.mode)); vb.style.width = ic.w + 'px'; vb.style.height = ic.h + 'px'; }
   vb.style.filter = '';
   {  // в каждой точке сразу разворачиваемся в сторону следующего участка — без медленного поворота на месте
     const kmPx = 40075 * Math.cos(l.coords[0][1] * D2R) / (512 * 2 ** map.getZoom());
     const a0 = map.project(l.coords[0]), a1 = map.project(posAt(l, Math.min(1, 70 * kmPx / l.len)).p);
     if (Math.hypot(a1.x - a0.x, a1.y - a0.y) > 1) PL.head = Math.atan2(a1.x - a0.x, -(a1.y - a0.y)) * R2D;
   }
-  PL.face = null; PL.faceAcc = 0; placeIcon(l, 0, 0);
+  PL.face = null; PL.faceAcc = 0;
+  if (PL.is3d) { vb.style.filter = ''; showFrame(l.mode, PL.head, 0); } else placeIcon(l, 0, 0);
 
   frameLeg(l, false);
   updateTrail(0);
@@ -334,6 +338,12 @@ const getIcon = m => iconImg[m] ||= Object.assign(new Image(), { src: ICON[m].sr
 Object.keys(ICON).forEach(getIcon);
 /* Камера как в TravelBoast: на каждом участке плавно показывает его целиком и дальше стоит на месте,
    транспорт едет по неподвижной карте — никакой дрожи. Переход к следующему участку начинается сразу. */
+function showFrame(mode, head, alt) {  // готовый кадр 3D-модели для нужного угла (рендерится один раз и запоминается)
+  const fr = Vehicle3D.frame(mode, head, alt); if (!fr) return;
+  const cv = PL.vcv, vb = PL.vehEl.querySelector('.vbody');
+  if (PL.vkey !== fr.img) { if (cv.width !== fr.img.width) { cv.width = fr.img.width; cv.height = fr.img.height; } const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(fr.img, 0, 0); PL.vkey = fr.img; }
+  vb.style.transform = `rotate(${fr.rest.toFixed(2)}deg)`;
+}
 function placeIcon(l, f, dt, dx = 0) {
   const ic = ICON[l.mode], vb = PL.vehEl.querySelector('.vbody');
   if (l.mode === 'plane') {
@@ -400,7 +410,7 @@ function tick(now) {
       const fa = Math.min(1, f + 70 * kmPx / l.len), ahead = posAt(l, fa).p;
       const pa = map.project(q.p), pb = map.project(ahead);
       if (Math.hypot(pb.x - pa.x, pb.y - pa.y) > 3) PL.head = lerpAng(PL.head, Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * R2D, 1 - Math.exp(-dt * (l.mode === 'plane' ? 2.5 : 1.8)));
-      placeIcon(l, f, dt, pb.x - pa.x);
+      if (PL.is3d) showFrame(l.mode, PL.head, l.mode === 'plane' ? Math.sin(Math.PI * f) : 0); else placeIcon(l, f, dt, pb.x - pa.x);
       PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
       updateTrail(f);
       if (x >= 1) { PL.done.push(l); arrive(); PL.phase = 'stop'; PL.clock = 0; setDone(); }
@@ -505,7 +515,10 @@ function drawRecFrame() {
   g.save(); g.scale(k, k);
   // транспорт
   const l = PL.legs[PL.leg], ic = ICON[l.mode], pos = PL.vpos || l.coords[0], img = getIcon(l.mode);
-  if (pos && img.complete && img.naturalWidth) {
+  if (pos && PL.is3d) {
+    const p = map.project(pos), S = Vehicle3D.size, fr = Vehicle3D.frame(l.mode, PL.head, PL.alt || 0);
+    if (fr) { g.save(); g.translate(p.x, p.y); g.rotate(fr.rest * D2R); g.drawImage(fr.img, -S / 2, -S / 2, S, S); g.restore(); }
+  } else if (pos && img.complete && img.naturalWidth) {
     const p = map.project(pos), alt = PL.alt || 0;
     g.save(); g.translate(p.x, p.y);
     g.shadowColor = 'rgba(0,0,0,.5)';
