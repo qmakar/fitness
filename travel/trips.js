@@ -260,7 +260,7 @@ async function playTrip(t) {
   goTab('map'); closeSheet(); if (mode === 'country') exitCountry();
   document.body.classList.add('playing');
   const box = document.createElement('div'); box.id = 'pmap'; document.body.appendChild(box);
-  const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, maxTileCacheSize: 3000, fadeDuration: 0, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
+  const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, maxTileCacheSize: 4000, maxTileCacheZoomLevels: 80, fadeDuration: 0, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
   PL = { t, legs, pm, leg: 0, phase: 'load', clock: 0, paused: false, last: performance.now(), markers: [], done: [], head: 0, P };
   setDurations();
   buildPanel();
@@ -409,6 +409,7 @@ function startLeg(jump) {
   else vb.replaceChildren(getIcon(l.mode));
   sizeVeh(); sizeUi(); vb.style.filter = PL.is3d ? '' : vb.style.filter;
   frameLeg(l, jump);
+  PL.waitTiles = performance.now();  // не стартуем участок, пока его карта не готова (максимум 4 с)
   const h0 = aheadHeading(l, 0); if (h0) PL.head = h0.h;
   PL.face = null; PL.faceAcc = 0;
   PL.veh.setLngLat(l.coords[0]);
@@ -434,6 +435,7 @@ async function preloadMap() {
     const v = legView(l); views.push(v);
     // промежуточные точки пролёта камеры и транспорт крупнее (камера догоняет его у края)
     for (const f of [0.25, 0.5, 0.75]) views.push({ ...v, center: posAt(l, f).p });
+    if (l.mode === 'plane') for (const dz of [1, 2]) views.push({ ...v, zoom: Math.max(1, v.zoom - dz) });  // камера отдаляется перед перелётом
   });
   views.push(endView());
   for (let i = 0; i < views.length; i++) {
@@ -489,6 +491,12 @@ function arrive() {
 function tick(now) {
   if (!PL) return;
   const dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
+  if (PL.waitTiles && !PL.paused && PL.phase === 'move') {
+    const pm = PL.pm;
+    if ((!pm.isMoving() && pm.areTilesLoaded()) || now - PL.waitTiles > 4000) PL.waitTiles = 0;
+    else if (pm.isMoving() && PL.clock < PL.legs[PL.leg].dur * 0.3) { /* камера ещё летит — транспорт уже может трогаться */ }
+    else { PL.raf = requestAnimationFrame(tick); return; }
+  }
   if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-cur')) {
     const l = PL.legs[PL.leg];
     PL.clock += dt;
