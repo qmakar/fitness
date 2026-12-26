@@ -3,7 +3,7 @@
    Данные хранятся только в localStorage телефона. */
 
 const KEY = 'travel-v1';
-const BUILD = 64;  // номер версии приложения; тот же номер лежит в version.txt на сайте
+const BUILD = 65;  // номер версии приложения; тот же номер лежит в version.txt на сайте
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1040,7 +1040,7 @@ function renderMore() {
     <div class="card flush">
       <button class="list-btn" id="mCard"><span class="ic">${IC.img}</span><span>Карточка со статистикой<span class="lb-s">Картинка с картой для историй и сообщений</span></span></button>
       <button class="list-btn" id="mCsv"><span class="ic">${IC.table}</span><span>Таблица (CSV)<span class="lb-s">Страны, регионы, места и даты — для Excel и Numbers</span></span></button>
-      <button class="list-btn" id="mJson"><span class="ic">${IC.down}</span><span>Резервная копия<span class="lb-s">Файл со всеми отметками (JSON)</span></span></button>
+      <button class="list-btn" id="mJson"><span class="ic">${IC.down}</span><span>Резервная копия<span class="lb-s">Все отметки, маршруты и фото (JSON)</span></span></button>
       <button class="list-btn" id="mImport"><span class="ic">${IC.up}</span><span>Загрузить копию<span class="lb-s">Восстановить из файла</span></span></button>
     </div>
     <h2 class="sec">На телефоне</h2>
@@ -1052,7 +1052,15 @@ function renderMore() {
   b.querySelectorAll('[data-globe]').forEach(x => x.onclick = () => { S.settings.globe = x.dataset.globe === '1'; save(); applyProjection(); renderMore(); });
   $('#mCard').onclick = shareCard;
   $('#mCsv').onclick = exportCsv;
-  $('#mJson').onclick = () => shareFile(new Blob([JSON.stringify({ app: 'travel', v: 1, date: new Date().toISOString(), ...S }, null, 1)], { type: 'application/json' }), `путешествия-${today()}.json`);
+  $('#mJson').onclick = async () => {
+    // в копию попадают и фото точек маршрутов (сами файлы из памяти телефона)
+    const photos = {}, ids = [...new Set((S.trips || []).flatMap(t => t.stops.map(s => s.ph)).filter(Boolean))];
+    if (ids.length) toast('Собираю копию с фото…');
+    for (const id of ids) {
+      try { const b = await photoGet(id); if (b) photos[id] = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); } catch (e) { }
+    }
+    shareFile(new Blob([JSON.stringify({ app: 'travel', v: 2, date: new Date().toISOString(), ...S, photos })], { type: 'application/json' }), `путешествия-${today()}.json`);
+  };
   $('#mImport').onclick = () => $('#fileInput').click();
   $('#mReset').onclick = () => { if (!confirm('Удалить все страны, регионы и места? Это нельзя отменить.')) return; const st = S.settings; S = blank(); S.settings = st; save(); applyCountries(); renderPlaces(); refreshVisitedRegions(); renderMore(); toast('Всё очищено'); };
 }
@@ -1061,9 +1069,12 @@ $('#fileInput').onchange = async e => {
   try {
     const d = JSON.parse(await f.text());
     if (!d.countries) throw 0;
-    if (!confirm(`Загрузить копию? Стран: ${Object.keys(d.countries).length}, мест: ${(d.places || []).length}. Текущие данные будут заменены.`)) return;
+    if (!confirm(`Загрузить копию? Стран: ${Object.keys(d.countries).length}, мест: ${(d.places || []).length}, маршрутов: ${(d.trips || []).length}, фото: ${Object.keys(d.photos || {}).length}. Текущие данные будут заменены.`)) return;
     S = { countries: d.countries, regions: d.regions || {}, places: d.places || [], trips: d.trips || [], settings: { ...S.settings, ...(d.settings || {}) } };
-    save(); applyCountries(); renderPlaces(); refreshVisitedRegions(); renderMore(); toast('✅ Копия загружена');
+    let np = 0;
+    for (const [id, url] of Object.entries(d.photos || {})) { try { await photoPut(id, await (await fetch(url)).blob()); np++; } catch (e) { } }
+    save(); applyCountries(); renderPlaces(); refreshVisitedRegions(); renderMore(); if (typeof renderTrips === 'function') renderTrips();
+    toast('✅ Копия загружена' + (np ? `, фото: ${np}` : ''));
   } catch (err) { toast('Не удалось прочитать файл'); }
 };
 async function shareFile(blob, name) {

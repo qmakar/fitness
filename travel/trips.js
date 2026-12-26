@@ -316,7 +316,11 @@ async function playTrip(t) {
     try { const b = s.ph && await photoGet(s.ph); if (b) { url = URL.createObjectURL(b); own = true; } } catch (e) { }
     if (!url) url = s.th; if (!url) return;
     const img = new Image(); img.src = url; try { await img.decode(); } catch (e) { }
-    if (PL === me) PL.photos[i] = { url, img, own }; else if (own) URL.revokeObjectURL(url);
+    // вертикальное фото — 3:4, горизонтальное — 4:3; фон подписи — тёмный цвет «в тон» снимку
+    const tall = img.naturalHeight > img.naturalWidth * 1.05;
+    let bg = 'rgb(18,20,28)';
+    try { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(img, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, bb = 0; for (let k = 0; k < d.length; k += 4) { r += d[k]; gg += d[k + 1]; bb += d[k + 2]; } const n = d.length / 4, f = 0.28; bg = `rgb(${Math.round(r / n * f)},${Math.round(gg / n * f)},${Math.round(bb / n * f)})`; } catch (e) { }
+    if (PL === me) PL.photos[i] = { url, img, own, tall, bg }; else if (own) URL.revokeObjectURL(url);
   }));
   setDurations();
   buildPanel();
@@ -571,6 +575,7 @@ function showPhoto(i) {
   PL.hold = PHOTO_HOLD; PL.holdIdx = i;
   $('#plPhoto')?.remove();
   const el = document.createElement('div'); el.id = 'plPhoto';
+  el.className = ph.tall ? 'tall' : ''; el.style.background = ph.bg;
   el.innerHTML = `<img src="${ph.url}" alt=""><div>${esc(s.n)}</div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
@@ -714,11 +719,11 @@ function drawRecFrame() {
   });
   const pop = PL.hold > 0 && mkPhoto(PL.markers.find(m => m.idx.includes(PL.holdIdx)));
   if (pop?.img.complete) {  // окошко с фото по центру
-    const W = src.clientWidth, H = src.clientHeight, w = Math.min(W - 60, 320), h = w * 0.75, x = (W - w) / 2, y = H * 0.42 - h / 2;
+    const W = src.clientWidth, H = src.clientHeight, w = pop.tall ? Math.min(W - 90, 290) : Math.min(W - 40, 350), h = pop.tall ? w * 4 / 3 : w * 0.75, x = (W - w) / 2, y = H * 0.44 - (h + 44) / 2;
     const a = Math.min(1, (PHOTO_HOLD - PL.hold) / 0.3, PL.hold / 0.3);
-    g.save(); g.globalAlpha = a; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 24; g.fillStyle = '#fff'; roundRect(g, x - 8, y - 8, w + 16, h + 44, 18); g.fill(); g.restore();
-    g.save(); g.globalAlpha = a; coverDraw(g, pop.img, x, y, w, h, 12);
-    g.fillStyle = '#111'; g.font = '700 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(PL.t.stops[PL.holdIdx].n, W / 2, y + h + 18, w); g.restore();
+    g.save(); g.globalAlpha = a; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 26; g.fillStyle = pop.bg; roundRect(g, x - 7, y - 7, w + 14, h + 50, 20); g.fill(); g.restore();
+    g.save(); g.globalAlpha = a; coverDraw(g, pop.img, x, y, w, h, 14);
+    g.fillStyle = '#fff'; g.font = '700 16px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(PL.t.stops[PL.holdIdx].n, W / 2, y + h + 21, w); g.restore();
   }
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
   g.font = '800 24px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif'; g.fillText(PL.t.name || 'Маршрут', 20, 50);
