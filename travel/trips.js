@@ -294,13 +294,11 @@ function onStyle() {
     if (tf && /name/.test(JSON.stringify(tf)) && !/"ref"|\{ref\}/.test(JSON.stringify(tf))) try { pm.setLayoutProperty(ly.id, 'text-field', ['coalesce', ['get', 'name:ru'], ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]); } catch (e) { }
   });
   const fc = f => ({ type: 'FeatureCollection', features: f });
-  ['trip-ahead', 'trip-done', 'trip-cur'].forEach(id => pm.getSource(id) || pm.addSource(id, { type: 'geojson', data: fc([]), lineMetrics: id === 'trip-cur' }));
-  const lay = { 'line-join': 'round', 'line-cap': 'round' };
-  pm.addLayer({ id: 'trip-done-case', type: 'line', source: 'trip-done', layout: lay, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.55 } });
-  pm.addLayer({ id: 'trip-done', type: 'line', source: 'trip-done', layout: lay, paint: { 'line-color': ROUTE_COLOR, 'line-width': 4 } });
-  const g0 = ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'];
-  pm.addLayer({ id: 'trip-cur-case', type: 'line', source: 'trip-cur', layout: lay, paint: { 'line-width': 7, 'line-gradient': g0 } });
-  pm.addLayer({ id: 'trip-cur', type: 'line', source: 'trip-cur', layout: lay, paint: { 'line-width': 4, 'line-gradient': g0 } });
+  // каждый участок — своя линия, загружается один раз; дальше меняется только видимая часть (без перестройки и мигания)
+  const lay = { 'line-join': 'round', 'line-cap': 'round' }, g0 = legGrad(0, ROUTE_COLOR);
+  PL.legs.forEach((l, i) => pm.getSource('trip-leg-' + i) || pm.addSource('trip-leg-' + i, { type: 'geojson', lineMetrics: true, data: fc([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.coords } }]) }));
+  PL.legs.forEach((l, i) => pm.addLayer({ id: 'trip-case-' + i, type: 'line', source: 'trip-leg-' + i, layout: lay, paint: { 'line-width': 7, 'line-gradient': g0 } }));
+  PL.legs.forEach((l, i) => pm.addLayer({ id: 'trip-line-' + i, type: 'line', source: 'trip-leg-' + i, layout: lay, paint: { 'line-width': 4, 'line-gradient': g0 } }));
   if (!PL.markers.length) makeMarkers();
   if (PL.phase === 'load') { const me = PL; preloadMap().then(ok => { if (ok && PL === me) { PL.phase = 'move'; goLeg(PL.leg, true); } }); }
   else { startLeg(true); }
@@ -407,11 +405,10 @@ function aheadHeading(l, f) {
 }
 function startLeg(jump) {
   const l = PL.legs[PL.leg], pm = PL.pm, a = PL.t.stops[PL.leg], b = PL.t.stops[PL.leg + 1];
-  if (!pm.getSource('trip-cur')) return;
+  if (!pm.getSource('trip-leg-0')) return;
   PL.clock = jump ? 0 : PL.clock;
   const fc = f => ({ type: 'FeatureCollection', features: f }), ln = c => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } });
-  pm.getSource('trip-cur').setData(fc([ln(l.coords)]));
-  pm.getSource('trip-done').setData(fc(PL.done.map(d => ln(d.coords))));
+  paintAllLegs();
   PL.markers.forEach(mk => { if (mk.idx.includes(PL.leg + 1) && !mk.el.classList.contains('seen')) mk.el.classList.add('next'); });
   $('#plLeg').innerHTML = `<span class="pl-e">${MODES[l.mode].e}</span> ${esc(a.n)} → ${esc(b.n)} <span class="pl-d">${fmtKm(l.km || 0)}</span>`;
   const vb = PL.vehEl.querySelector('.vbody');
@@ -487,12 +484,19 @@ function posAt(l, f) {
   const i = lo, seg = cum[i] - cum[i - 1] || 1, t = Math.max(0, Math.min(1, (d - cum[i - 1]) / seg));
   return { p: [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * t, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * t], i, t };
 }
+function legGrad(mp, c) { return mp <= 0 ? ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] : mp >= 0.9999 ? ['step', ['line-progress'], c, 0.5, c] : ['step', ['line-progress'], c, mp, 'rgba(0,0,0,0)']; }
+function paintLeg(i, mp) {
+  const pm = PL.pm; if (!pm.getLayer('trip-line-' + i)) return;
+  pm.setPaintProperty('trip-line-' + i, 'line-gradient', legGrad(mp, ROUTE_COLOR));
+  pm.setPaintProperty('trip-case-' + i, 'line-gradient', legGrad(mp, 'rgba(255,255,255,0.55)'));
+}
+function paintAllLegs() { PL.legs.forEach((l, i) => paintLeg(i, i < PL.leg || PL.phase === 'end' ? 1 : 0)); }
 function updateTrail(f) {
   const l = PL.legs[PL.leg], pm = PL.pm;
   let mp = 0;
   if (f > 0) { const q = posAt(l, f); mp = (l.mcum[q.i - 1] + (l.mcum[q.i] - l.mcum[q.i - 1]) * q.t) / l.mlen; }
-  const g = c => mp <= 0 ? ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] : mp >= 0.9999 ? ['step', ['line-progress'], c, 0.5, c] : ['step', ['line-progress'], c, mp, 'rgba(0,0,0,0)'];
-  if (pm.getLayer('trip-cur')) { pm.setPaintProperty('trip-cur', 'line-gradient', g(ROUTE_COLOR)); pm.setPaintProperty('trip-cur-case', 'line-gradient', g('rgba(255,255,255,0.55)')); }
+  if (PL.phase === 'end') mp = 1;
+  if (PL.lastMp !== mp || PL.lastLeg !== PL.leg) { paintLeg(PL.leg, mp); PL.lastMp = mp; PL.lastLeg = PL.leg; }
   const tot = PL.total, done = PL.legs.slice(0, PL.leg).reduce((s, x) => s + x.dur, 0) + l.dur * f;
   $('#plFill').style.width = (PL.phase === 'end' ? 100 : done / tot * 100) + '%';
   const km = PL.phase === 'end' ? tripKm(PL.t) : PL.done.reduce((s, x) => s + (x.km || 0), 0) + (l.km || 0) * f;
@@ -504,7 +508,7 @@ function arrive() {
 function tick(now) {
   if (!PL) return;
   const dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
-  if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-cur')) {
+  if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-leg-0')) {
     const l = PL.legs[PL.leg];
     PL.clock += dt;
     const x = Math.min(1, PL.clock / l.dur), f = l.mode === 'plane' ? x * x * (3 - 2 * x) : 0.85 * x + 0.15 * x * x * (3 - 2 * x);  // самолёт плавно взлетает и садится
