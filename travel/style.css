@@ -406,7 +406,7 @@ body.playing #player { z-index: 31; }
 body.playing .maplibregl-ctrl-attrib { display: none; }
 .pl-sl { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 12.5px; color: var(--dim); }
 .pl-sl span { width: 118px; flex: none; }
-.pl-sl b { width: 40px; text-align: right; color: var(--text); font-weight: 650; flex: none; }
+.pl-sl b { width: 50px; text-align: right; color: var(--text); font-weight: 650; flex: none; }
 .pl-sl input { flex: 1; accent-color: #ff3b5c; }
 #plMap { width: auto; padding: 0 12px; font-size: 13px; }
 .tstop i { border-color: #ff3b5c !important; }

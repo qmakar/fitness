@@ -270,8 +270,12 @@ async function playTrip(t) {
 function setDurations() { PL.legs.forEach(l => l.dur = 0.6 * legWeight(l) / PL.P.speed); PL.total = PL.legs.reduce((s, l) => s + l.dur, 0); }
 /* скорость от ×0,2 до ×3 по логарифмической шкале: ползунок двигается плавно, середина — ×1 (примерно) */
 const SPD_MIN = 0.2, SPD_MAX = 3;
-const posToSpd = p => Math.round(SPD_MIN * (SPD_MAX / SPD_MIN) ** (p / 1000) * 100) / 100;
-const spdToPos = s => Math.round(Math.log(s / SPD_MIN) / Math.log(SPD_MAX / SPD_MIN) * 1000);
+// ×1 ровно посередине: левая половина ×0,2…×1, правая ×1…×3 (обе логарифмические)
+const posToSpd = p => Math.round((p < 500 ? SPD_MIN ** (1 - p / 500) : SPD_MAX ** ((p - 500) / 500)) * 100) / 100;
+const spdToPos = s => Math.round(s < 1 ? 500 * (1 - Math.log(s) / Math.log(SPD_MIN)) : 500 + 500 * Math.log(s) / Math.log(SPD_MAX));
+// размер: 1.00 тоже посередине — левая половина 0,5…1, правая 1…2
+const posToSize = p => Math.round((p < 500 ? 0.5 + 0.5 * p / 500 : 1 + (p - 500) / 500) * 100) / 100;
+const sizeToPos = s => Math.round(s < 1 ? (s - 0.5) / 0.5 * 500 : 500 + (s - 1) * 500);
 const fmtSpd = s => '×' + s.toFixed(2).replace(/0$/, '').replace('.', ',');
 const fmtLen = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} мин ${Math.round(s % 60)} с`;
 /* после загрузки стиля: подписи по-русски, слои маршрута, точки, транспорт */
@@ -321,7 +325,7 @@ function buildPanel() {
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
     <div class="pl-sl"><span>Скорость</span><input type="range" id="plSpd" min="0" max="1000" step="1" value="${spdToPos(P.speed)}"><b id="plSpdV">${fmtSpd(P.speed)}</b></div>
     <div class="pl-len" id="plLen"></div>
-    <div class="pl-sl"><span id="plSizeL">Размер</span><input type="range" id="plSize" min="0.5" max="2" step="0.05" value="1"><b id="plSizeV">1.00</b></div>
+    <div class="pl-sl"><span id="plSizeL">Размер</span><input type="range" id="plSize" min="0" max="1000" step="1" value="500"><b id="plSizeV">1.00</b></div>
     <div class="seg pl-scope" id="plScope"><button data-sc="mode" class="on" id="plScMode">Все</button><button data-sc="leg" id="plScLeg">Только этот участок</button></div>
     <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plMap" class="pl-b">${MAP_STYLES[P.style].n}</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
     <div class="pl-attr">© OpenFreeMap · © OpenStreetMap · маршруты OSRM</div>`;
@@ -333,7 +337,7 @@ function buildPanel() {
   $('#plSpd').oninput = e => { P.speed = posToSpd(+e.target.value); $('#plSpdV').textContent = fmtSpd(P.speed); savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; showLen(); };
   showLen();
   $('#plSize').oninput = e => {
-    const v = +e.target.value, l = PL.t.legs[PL.leg];
+    const v = posToSize(+e.target.value), l = PL.t.legs[PL.leg];
     if (PL.scope === 'leg') l.size = v; else { P.sizes[l.mode] = v; delete l.size; }
     $('#plSizeV').textContent = v.toFixed(2); savePset(P); save(); if (PL.vehEl) sizeVeh();
   };
@@ -369,7 +373,7 @@ function sizeUi() {  // подпись и положение ползунка д
   $('#plSizeL').textContent = `Размер ${m.e}`;
   $('#plScMode').textContent = { plane: 'Все самолёты', bus: 'Все автобусы', car: 'Все машины', train: 'Все поезда', ferry: 'Все паромы', walk: 'Все пешком' }[l.mode];
   $('#plScope').querySelectorAll('[data-sc]').forEach(b => b.classList.toggle('on', b.dataset.sc === PL.scope));
-  const v = vehSize(PL.leg); $('#plSize').value = v; $('#plSizeV').textContent = v.toFixed(2);
+  const v = vehSize(PL.leg); $('#plSize').value = sizeToPos(v); $('#plSizeV').textContent = v.toFixed(2);
 }
 function sizeVeh() {
   const l = PL.legs[PL.leg], vb = PL.vehEl.querySelector('.vbody'), k = vehSize(PL.leg);
