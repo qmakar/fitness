@@ -217,12 +217,13 @@ function renderEditor(body, t) {
   $('#edDel').onclick = () => { if (!confirm(`Удалить маршрут «${t.name || 'без названия'}»?`)) return; S.trips = S.trips.filter(x => x !== t); editTrip = null; save(); renderTrips(); };
 }
 
-/* ---------- проигрывание ---------- */
-/* Тёмная карта приложения + нарисованный рельеф (цвет по высоте и тени гор из открытых данных высот).
-   Камера без поворотов плавно летит за транспортом: на перелётах отдаляется, на земле приближается. */
+/* ---------- проигрывание ----------
+   Отдельная подробная карта (OpenFreeMap, данные OpenStreetMap: дороги, города, моря, рельеф, подписи по-русски).
+   Длина ролика задаётся целиком, маршрут ужимается под неё. Камера на каждом участке плавно показывает его целиком:
+   перелёт — сверху, по земле — с наклоном. Маршрут одного цвета: пройдено — сплошной, впереди — пунктир. */
 let PL = null;
-const SPEEDS = [1, 2, 4, 8];
-const DEM = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
+const ROUTE_COLOR = '#ff3b5c';
+const MAP_STYLES = { dark: { n: 'Тёмная', url: 'https://tiles.openfreemap.org/styles/dark' }, bright: { n: 'Яркая', url: 'https://tiles.openfreemap.org/styles/liberty' } };
 function chaikin(cs, n) {  // скругляем углы дороги, чтобы движение и поворот были плавными
   for (let r = 0; r < n && cs.length * 2 < 12000; r++) {
     const o = [cs[0]];
@@ -231,11 +232,10 @@ function chaikin(cs, n) {  // скругляем углы дороги, чтоб
   }
   return cs;
 }
-const legDur = l => { const k = Math.log10((l.km || 1) + 1); return (l.mode === 'plane' ? 2.2 + 0.7 * k : 1.1 + 1.2 * k) / 0.8; };
-function legZoom(l) {
-  const lat = l.coords[Math.floor(l.coords.length / 2)][1], z = Math.log2(36000 * Math.cos(lat * D2R) / Math.max(1, l.km || 1));
-  return Math.round((l.mode === 'plane' ? Math.max(2.2, Math.min(5, z - 0.4)) : Math.max(7, Math.min(11, z))) * 4) / 4;
-}
+const legWeight = l => { const k = Math.log10((l.km || 1) + 1); return l.mode === 'plane' ? 1.6 + 0.5 * k : 0.9 + 0.75 * k; };
+const lerpAng = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
+const pset = () => ({ len: 15, size: 1, style: 'dark', ...(S.settings.trip || {}) });
+function savePset(p) { S.settings.trip = p; save(); }
 
 async function playTrip(t) {
   if (t.legs.some((l, i) => !l.coords && !routing.has(t.id + ':' + i + ':' + l.mode))) t.legs.forEach((l, i) => { if (!l.coords) rebuildLeg(t, i); });
@@ -245,100 +245,98 @@ async function playTrip(t) {
     if (t.legs.some(l => !l.coords)) return toast('Не удалось построить маршрут');
   }
   stopPlay();
-  goTab('map'); closeSheet(); if (mode === 'country') exitCountry();
-  document.body.classList.add('playing'); applyCountries();
-  const legs = t.legs.map(l => { const cs = l.mode === 'plane' ? l.coords : chaikin(simplify(l.coords, Math.max(0.0012, Math.min(0.008, (l.km || 10) * 0.00003))), 5), cum = [0]; for (let i = 1; i < cs.length; i++) cum.push(cum[i - 1] + hav(cs[i - 1], cs[i])); const mc = cs.map(([x, y]) => [x / 360, Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, y)) * D2R / 2)) / (2 * Math.PI)]), mcum = [0];
+  const P = pset();
+  const legs = t.legs.map(l => {
+    const tol = Math.max(0.0012, Math.min(0.008, (l.km || 10) * 0.00003));
+    const cs = l.mode === 'plane' ? l.coords : chaikin(simplify(l.coords, tol), 5), cum = [0];
+    for (let i = 1; i < cs.length; i++) cum.push(cum[i - 1] + hav(cs[i - 1], cs[i]));
+    const mc = cs.map(([x, y]) => [x / 360, Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, y)) * D2R / 2)) / (2 * Math.PI)]), mcum = [0];
     for (let i = 1; i < mc.length; i++) mcum.push(mcum[i - 1] + Math.hypot(mc[i][0] - mc[i - 1][0], mc[i][1] - mc[i - 1][1]));
-    return { ...l, coords: cs, cum, len: cum[cum.length - 1] || 1, mcum, mlen: mcum[mcum.length - 1] || 1, dur: legDur(l), z: legZoom(l) }; });
-  PL = { t, legs, leg: 0, phase: 'move', clock: 0, speed: S.settings.tripSpeed || 1, paused: false, last: performance.now(), markers: [], done: [], head: 0, globe: S.settings.globe };
-  if (S.settings.globe) map.setProjection({ type: 'mercator' });
-  ['lakes'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'visible'));
-  // нарисованный рельеф: цвет по высоте + тени гор (только суша; море остаётся тёмным)
-  buildPlayMap(t); cityLabels(t);
-  map.addSource('trip-next', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addSource('trip-trail', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'trip-next', type: 'line', source: 'trip-next', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': 0.35, 'line-dasharray': [1, 2] } });
-  map.addLayer({ id: 'trip-trail-glow', type: 'line', source: 'trip-trail', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 14, 'line-opacity': 0.3, 'line-blur': 8 } });
-  map.addLayer({ id: 'trip-trail', type: 'line', source: 'trip-trail', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 4 } });
-  // текущий участок рисуется градиентом по длине линии — обновляется в том же кадре, что и транспорт, без отставания
-  map.addSource('trip-cur', { type: 'geojson', lineMetrics: true, data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'trip-cur-glow', type: 'line', source: 'trip-cur', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-width': 14, 'line-blur': 8, 'line-opacity': 0.3, 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] } });
-  map.addLayer({ id: 'trip-cur', type: 'line', source: 'trip-cur', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-width': 4, 'line-gradient': ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] } });
-  // точки маршрута: появляются, только когда к ним едем
-  const seen = [];
-  t.stops.forEach((s, i) => {
+    return { ...l, coords: cs, cum, len: cum[cum.length - 1] || 1, mcum, mlen: mcum[mcum.length - 1] || 1 };
+  });
+  goTab('map'); closeSheet(); if (mode === 'country') exitCountry();
+  document.body.classList.add('playing');
+  const box = document.createElement('div'); box.id = 'pmap'; document.body.appendChild(box);
+  const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
+  PL = { t, legs, pm, leg: 0, phase: 'load', clock: 0, paused: false, last: performance.now(), markers: [], done: [], head: 0, P };
+  setDurations();
+  buildPanel();
+  pm.on('style.load', () => { if (PL?.pm === pm) onStyle(); });
+  PL.raf = requestAnimationFrame(tick);
+}
+function setDurations() { const W = PL.legs.reduce((s, l) => s + legWeight(l), 0); PL.legs.forEach(l => l.dur = PL.P.len * legWeight(l) / W); }
+/* после загрузки стиля: подписи по-русски, слои маршрута, точки, транспорт */
+function onStyle() {
+  const pm = PL.pm;
+  pm.getStyle().layers.forEach(ly => {
+    if (ly.type === 'symbol' && ly.layout?.['text-field']) try { pm.setLayoutProperty(ly.id, 'text-field', ['coalesce', ['get', 'name:ru'], ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]); } catch (e) { }
+  });
+  const fc = f => ({ type: 'FeatureCollection', features: f });
+  ['trip-ahead', 'trip-done', 'trip-cur'].forEach(id => pm.getSource(id) || pm.addSource(id, { type: 'geojson', data: fc([]), lineMetrics: id === 'trip-cur' }));
+  const lay = { 'line-join': 'round', 'line-cap': 'round' };
+  pm.addLayer({ id: 'trip-ahead', type: 'line', source: 'trip-ahead', layout: lay, paint: { 'line-color': ROUTE_COLOR, 'line-width': 2.5, 'line-opacity': 0.75, 'line-dasharray': [1.2, 1.8] } });
+  pm.addLayer({ id: 'trip-done-case', type: 'line', source: 'trip-done', layout: lay, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.55 } });
+  pm.addLayer({ id: 'trip-done', type: 'line', source: 'trip-done', layout: lay, paint: { 'line-color': ROUTE_COLOR, 'line-width': 4 } });
+  const g0 = ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'];
+  pm.addLayer({ id: 'trip-cur-case', type: 'line', source: 'trip-cur', layout: lay, paint: { 'line-width': 7, 'line-gradient': g0 } });
+  pm.addLayer({ id: 'trip-cur', type: 'line', source: 'trip-cur', layout: lay, paint: { 'line-width': 4, 'line-gradient': g0 } });
+  if (!PL.markers.length) makeMarkers();
+  if (PL.phase === 'load') { PL.phase = 'move'; goLeg(PL.leg, true); }
+  else { startLeg(true); }
+}
+function makeMarkers() {
+  const pm = PL.pm, seen = [];
+  PL.t.stops.forEach((s, i) => {
     const same = seen.find(q => hav([q.s.lon, q.s.lat], [s.lon, s.lat]) < 1);
     if (same) { same.idx.push(i); return; }
-    const el = document.createElement('div'); el.className = 'tstop'; el.innerHTML = `<div class="ts"><i></i><span>${esc(s.n)}</span></div>`;
-    el.style.zIndex = 2;  // подписи точек поверх транспорта
-    const mk = { m: new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -7], subpixelPositioning: true }).setLngLat([s.lon, s.lat]).addTo(map), el, s, idx: [i] };
+    const el = document.createElement('div'); el.className = 'tstop'; el.style.zIndex = 2;
+    el.innerHTML = `<div class="ts"><i></i><span>${esc(s.n)}</span></div>`;
+    const mk = { m: new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -7], subpixelPositioning: true }).setLngLat([s.lon, s.lat]).addTo(pm), el, s, idx: [i] };
     seen.push(mk); PL.markers.push(mk);
   });
-  const veh = document.createElement('div'); veh.className = 'veh2'; veh.innerHTML = '<div class="vbody"></div>';
-  PL.veh = new maplibregl.Marker({ element: veh, subpixelPositioning: true }).setLngLat(t.legs[0].coords[0]).addTo(map); PL.vehEl = veh; veh.style.zIndex = 1;
-  const panel = document.createElement('div'); panel.id = 'player'; panel.className = 'glass';
-  panel.innerHTML = `<div class="pl-top"><div class="pl-t">${esc(t.name || 'Маршрут')}</div><button class="sh-x" id="plX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  const veh = document.createElement('div'); veh.className = 'veh2'; veh.style.zIndex = 1; veh.innerHTML = '<div class="vbody"></div>';
+  PL.veh = new maplibregl.Marker({ element: veh, subpixelPositioning: true }).setLngLat(PL.legs[0].coords[0]).addTo(pm); PL.vehEl = veh;
+}
+function buildPanel() {
+  const P = PL.P, panel = document.createElement('div'); panel.id = 'player'; panel.className = 'glass';
+  panel.innerHTML = `<div class="pl-top"><div class="pl-t">${esc(PL.t.name || 'Маршрут')}</div><button class="sh-x" id="plX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="pl-leg" id="plLeg"></div>
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
-    <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plSp" class="pl-b">${PL.speed}×</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
-    <div class="pl-attr">Карта: Natural Earth · рельеф: AWS Terrain · маршруты: OSRM, © OpenStreetMap</div>`;
+    <div class="pl-sl"><span>Длина ролика</span><input type="range" id="plLen" min="6" max="45" step="1" value="${P.len}"><b id="plLenV">${P.len} с</b></div>
+    <div class="pl-sl"><span>Размер транспорта</span><input type="range" id="plSize" min="0.6" max="1.8" step="0.05" value="${P.size}"><b id="plSizeV">${P.size.toFixed(2)}</b></div>
+    <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plMap" class="pl-b">${MAP_STYLES[P.style].n}</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
+    <div class="pl-attr">© OpenFreeMap · © OpenStreetMap · маршруты OSRM</div>`;
   document.body.appendChild(panel);
   $('#plX').onclick = () => stopPlay();
   $('#plPP').onclick = () => { if (PL.phase === 'end') return restart(); PL.paused = !PL.paused; $('#plPP').textContent = PL.paused ? '▶' : '⏸'; };
   $('#plRe').onclick = restart;
+  $('#plLen').oninput = e => { P.len = +e.target.value; $('#plLenV').textContent = P.len + ' с'; savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; };
+  $('#plSize').oninput = e => { P.size = +e.target.value; $('#plSizeV').textContent = P.size.toFixed(2); savePset(P); if (PL.vehEl) sizeVeh(); };
+  $('#plMap').onclick = () => { P.style = P.style === 'dark' ? 'bright' : 'dark'; savePset(P); $('#plMap').textContent = MAP_STYLES[P.style].n; PL.pm.setStyle(MAP_STYLES[P.style].url); };
   $('#plRec').onclick = () => PL.rec ? stopRec(false) : startRec();
-  $('#plSp').onclick = () => { PL.speed = SPEEDS[(SPEEDS.indexOf(PL.speed) + 1) % SPEEDS.length]; S.settings.tripSpeed = PL.speed; save(); $('#plSp').textContent = PL.speed + '×'; };
   $('#plBar').onclick = e => {
-    const r = $('#plBar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width, tot = PL.legs.reduce((s, l) => s + l.dur, 0);
-    let acc = 0, i = 0; for (; i < PL.legs.length - 1; i++) { if (acc + PL.legs[i].dur > f * tot) break; acc += PL.legs[i].dur; }
+    const r = $('#plBar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+    let acc = 0, i = 0; for (; i < PL.legs.length - 1; i++) { if (acc + PL.legs[i].dur > f * PL.P.len) break; acc += PL.legs[i].dur; }
     goLeg(i, true);
   };
-  goLeg(0, true); PL.raf = requestAnimationFrame(tick);
 }
 function restart() { goLeg(0, true); PL.paused = false; $('#plPP').textContent = '⏸'; }
 function goLeg(i, jump) {
-  PL.leg = i; PL.done = PL.legs.slice(0, i);
+  PL.leg = i; PL.done = PL.legs.slice(0, i); PL.phase = 'move';
   PL.markers.forEach(mk => { mk.el.classList.toggle('seen', mk.idx.some(k => k <= i)); mk.el.classList.remove('next'); });
-  startLeg();
-  const l = PL.legs[i];
-  if (jump) frameLeg(l, true);
+  startLeg(jump);
 }
-function startLeg() {
-  const l = PL.legs[PL.leg]; PL.phase = 'move'; PL.clock = 0;
-  map.getSource('trip-next').setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.coords } }] });
-  map.getSource('trip-cur').setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.coords } }] });
-  setDone();
-  PL.markers.forEach(mk => { if (mk.idx.includes(PL.leg + 1) && !mk.el.classList.contains('seen')) mk.el.classList.add('next'); });
-  const a = PL.t.stops[PL.leg], b = PL.t.stops[PL.leg + 1];
-  $('#plLeg').innerHTML = `<span class="pl-e">${MODES[l.mode].e}</span> ${esc(a.n)} → ${esc(b.n)} <span class="pl-d">${fmtKm(l.km || 0)}</span>`;
-  const ic = ICON[l.mode], vb = PL.vehEl.querySelector('.vbody');
-  PL.vehEl.dataset.m = l.mode;
-  PL.is3d = !!window.Vehicle3D?.has(l.mode);  // 3D-модель (three.js); если устройство не умеет — иконка
-  PL.vehEl.classList.toggle('is3d', PL.is3d);
-  if (PL.is3d) { PL.vcv ||= Object.assign(document.createElement('canvas'), { className: 'v3d' }); vb.replaceChildren(PL.vcv); vb.style.width = vb.style.height = Vehicle3D.size + 'px'; PL.vcv.style.width = PL.vcv.style.height = Vehicle3D.size + 'px'; PL.vkey = ''; }
-  else { vb.replaceChildren(getIcon(l.mode)); vb.style.width = ic.w + 'px'; vb.style.height = ic.h + 'px'; }
-  vb.style.filter = '';
-  {  // в каждой точке сразу разворачиваемся в сторону следующего участка — без медленного поворота на месте
-    const kmPx = 40075 * Math.cos(l.coords[0][1] * D2R) / (512 * 2 ** map.getZoom());
-    const a0 = map.project(l.coords[0]), a1 = map.project(posAt(l, Math.min(1, 70 * kmPx / l.len)).p);
-    if (Math.hypot(a1.x - a0.x, a1.y - a0.y) > 1) PL.head = Math.atan2(a1.x - a0.x, -(a1.y - a0.y)) * R2D;
-  }
-  PL.face = null; PL.faceAcc = 0;
-  if (PL.is3d) { vb.style.filter = ''; showFrame(l.mode, PL.head, 0); } else placeIcon(l, 0, 0);
-
-  frameLeg(l, false);
-  updateTrail(0);
-}
-/* Транспорт — объёмные иконки Fluent Emoji 3D (Microsoft, MIT). Самолёт поворачивается по курсу,
-   наземный транспорт смотрит по ходу движения и разворачивается только при устойчивой смене направления. */
+/* ----- транспорт: 3D-модель (кадры по углам кэшируются), иначе иконка ----- */
 const ICON = { plane: { src: 'img/plane.png', w: 62, h: 62, rot: 45 }, bus: { src: 'img/bus.png', w: 64, h: 50, face: -1 }, car: { src: 'img/car.png', w: 54, h: 37, face: -1 },
   train: { src: 'img/train.png', w: 84, h: 38, face: 1 }, ferry: { src: 'img/ferry.png', w: 66, h: 59, face: -1 }, walk: { src: 'img/walk.png', w: 30, h: 52, face: -1 } };
 const iconImg = {};
 const getIcon = m => iconImg[m] ||= Object.assign(new Image(), { src: ICON[m].src });
-Object.keys(ICON).forEach(getIcon);
-/* Камера как в TravelBoast: на каждом участке плавно показывает его целиком и дальше стоит на месте,
-   транспорт едет по неподвижной карте — никакой дрожи. Переход к следующему участку начинается сразу. */
-function showFrame(mode, head, alt) {  // готовый кадр 3D-модели для нужного угла (рендерится один раз и запоминается)
+function sizeVeh() {
+  const l = PL.legs[PL.leg], vb = PL.vehEl.querySelector('.vbody'), k = PL.P.size;
+  if (PL.is3d) { const S = Vehicle3D.size * k; vb.style.width = vb.style.height = S + 'px'; PL.vcv.style.width = PL.vcv.style.height = S + 'px'; }
+  else { const ic = ICON[l.mode]; vb.style.width = ic.w * k + 'px'; vb.style.height = ic.h * k + 'px'; }
+}
+function showFrame(mode, head, alt) {
   const fr = Vehicle3D.frame(mode, head, alt); if (!fr) return;
   const cv = PL.vcv, vb = PL.vehEl.querySelector('.vbody');
   if (PL.vkey !== fr.img) { if (cv.width !== fr.img.width) { cv.width = fr.img.width; cv.height = fr.img.height; } const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(fr.img, 0, 0); PL.vkey = fr.img; }
@@ -352,43 +350,66 @@ function placeIcon(l, f, dt, dx = 0) {
     vb.style.filter = `drop-shadow(${4 + 16 * alt}px ${8 + 22 * alt}px ${3 + 6 * alt}px rgba(0,0,0,${0.5 - 0.2 * alt}))`;
     return;
   }
-  // куда смотрит: по горизонтальному направлению на экране, с задержкой против дрожи
-  const want = (Math.sin(PL.head * D2R) >= 0 ? 1 : -1);
-  if (PL.face === null) PL.face = want;
+  const want = Math.sin(PL.head * D2R) >= 0 ? 1 : -1;
+  if (PL.face == null) PL.face = want;
   else if (want !== PL.face && Math.abs(dx) > 6) { PL.faceAcc += dt; if (PL.faceAcc > 0.4) { PL.face = want; PL.faceAcc = 0; } } else PL.faceAcc = 0;
   vb.style.transform = `scaleX(${PL.face * ic.face})`;
   vb.style.filter = 'drop-shadow(0 5px 4px rgba(0,0,0,.55))';
 }
-function legCam(l) {
-  let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
-  const c = map.cameraForBounds([[w, s], [e, n]], { padding: { top: 150, bottom: 270, left: 60, right: 60 }, maxZoom: l.mode === 'plane' ? 5.5 : 11.5, pitch: PITCH });
-  return c || { center: l.coords[0], zoom: l.z };
+function aheadHeading(l, f) {
+  const pm = PL.pm, q = posAt(l, f).p, kmPx = 40075 * Math.cos(q[1] * D2R) / (512 * 2 ** pm.getZoom());
+  const a = pm.project(q), b = pm.project(posAt(l, Math.min(1, f + 70 * kmPx / l.len)).p);
+  return Math.hypot(b.x - a.x, b.y - a.y) > 2 ? { h: Math.atan2(b.x - a.x, -(b.y - a.y)) * R2D, dx: b.x - a.x } : null;
 }
+function startLeg(jump) {
+  const l = PL.legs[PL.leg], pm = PL.pm, a = PL.t.stops[PL.leg], b = PL.t.stops[PL.leg + 1];
+  if (!pm.getSource('trip-cur')) return;
+  PL.clock = jump ? 0 : PL.clock;
+  const fc = f => ({ type: 'FeatureCollection', features: f }), ln = c => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } });
+  pm.getSource('trip-cur').setData(fc([ln(l.coords)]));
+  pm.getSource('trip-done').setData(fc(PL.done.map(d => ln(d.coords))));
+  pm.getSource('trip-ahead').setData(fc(PL.legs.slice(PL.leg).map(d => ln(d.coords))));
+  PL.markers.forEach(mk => { if (mk.idx.includes(PL.leg + 1) && !mk.el.classList.contains('seen')) mk.el.classList.add('next'); });
+  $('#plLeg').innerHTML = `<span class="pl-e">${MODES[l.mode].e}</span> ${esc(a.n)} → ${esc(b.n)} <span class="pl-d">${fmtKm(l.km || 0)}</span>`;
+  const vb = PL.vehEl.querySelector('.vbody');
+  PL.vehEl.dataset.m = l.mode;
+  PL.is3d = !!window.Vehicle3D?.has(l.mode);
+  PL.vehEl.classList.toggle('is3d', PL.is3d);
+  if (PL.is3d) { PL.vcv ||= Object.assign(document.createElement('canvas'), { className: 'v3d' }); vb.replaceChildren(PL.vcv); PL.vkey = ''; }
+  else vb.replaceChildren(getIcon(l.mode));
+  sizeVeh(); vb.style.filter = PL.is3d ? '' : vb.style.filter;
+  frameLeg(l, jump);
+  const h0 = aheadHeading(l, 0); if (h0) PL.head = h0.h;
+  PL.face = null; PL.faceAcc = 0;
+  PL.veh.setLngLat(l.coords[0]);
+  if (PL.is3d) showFrame(l.mode, PL.head, 0); else placeIcon(l, 0, 0);
+  updateTrail(0);
+}
+/* камера: участок целиком; по земле — с наклоном, перелёт — сверху; переход плавный и начинается сразу */
 function frameLeg(l, jump) {
-  const c = legCam(l);
-  if (jump) map.jumpTo({ center: c.center, zoom: c.zoom, pitch: PITCH, bearing: 0 });
-  else map.easeTo({ center: c.center, zoom: c.zoom, pitch: PITCH, bearing: 0, duration: Math.max(500, Math.min(1500, l.dur * 450)) / Math.sqrt(PL.speed), easing: x => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2 });
+  const pm = PL.pm, plane = l.mode === 'plane', pitch = plane ? 0 : 50;
+  let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
+  const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
+  const opts = { center: c.center, zoom: c.zoom, pitch, bearing: 0 };
+  if (jump) pm.jumpTo(opts);
+  else { const d = Math.max(600, Math.min(1800, l.dur * 1000 * 0.45)); pm.flyTo({ ...opts, duration: d, curve: 1.3, essential: true }); }
 }
 function posAt(l, f) {
   const d = f * l.len, cs = l.coords, cum = l.cum;
-  let lo = 1, hi = cum.length - 1;  // двоичный поиск — быстро даже на тысячах точек
+  let lo = 1, hi = cum.length - 1;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < d) lo = mid + 1; else hi = mid; }
-  const i = lo;
-  const seg = cum[i] - cum[i - 1] || 1, t = Math.max(0, Math.min(1, (d - cum[i - 1]) / seg));
-  return { p: [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * t, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * t], i };
-}
-function setDone() {
-  map.getSource('trip-trail')?.setData({ type: 'FeatureCollection', features: PL.done.map(l => ({ type: 'Feature', properties: { c: MODES[l.mode].c }, geometry: { type: 'LineString', coordinates: l.coords } })) });
+  const i = lo, seg = cum[i] - cum[i - 1] || 1, t = Math.max(0, Math.min(1, (d - cum[i - 1]) / seg));
+  return { p: [cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * t, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * t], i, t };
 }
 function updateTrail(f) {
-  const l = PL.legs[PL.leg], c = MODES[l.mode].c;
+  const l = PL.legs[PL.leg], pm = PL.pm;
   let mp = 0;
-  if (f > 0) { const q = posAt(l, f), i = q.i, seg = l.cum[i] - l.cum[i - 1] || 1, tt = Math.max(0, Math.min(1, (f * l.len - l.cum[i - 1]) / seg)); mp = (l.mcum[i - 1] + (l.mcum[i] - l.mcum[i - 1]) * tt) / l.mlen; }
-  const g = mp <= 0 ? ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] : mp >= 0.9999 ? ['step', ['line-progress'], c, 0.5, c] : ['step', ['line-progress'], c, mp, 'rgba(0,0,0,0)'];
-  if (map.getLayer('trip-cur')) { map.setPaintProperty('trip-cur', 'line-gradient', g); map.setPaintProperty('trip-cur-glow', 'line-gradient', g); }
-  const tot = PL.legs.reduce((s, l) => s + l.dur, 0), done = PL.legs.slice(0, PL.leg).reduce((s, l) => s + l.dur, 0) + l.dur * f;
+  if (f > 0) { const q = posAt(l, f); mp = (l.mcum[q.i - 1] + (l.mcum[q.i] - l.mcum[q.i - 1]) * q.t) / l.mlen; }
+  const g = c => mp <= 0 ? ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] : mp >= 0.9999 ? ['step', ['line-progress'], c, 0.5, c] : ['step', ['line-progress'], c, mp, 'rgba(0,0,0,0)'];
+  if (pm.getLayer('trip-cur')) { pm.setPaintProperty('trip-cur', 'line-gradient', g(ROUTE_COLOR)); pm.setPaintProperty('trip-cur-case', 'line-gradient', g('rgba(255,255,255,0.55)')); }
+  const tot = PL.P.len, done = PL.legs.slice(0, PL.leg).reduce((s, x) => s + x.dur, 0) + l.dur * f;
   $('#plFill').style.width = (PL.phase === 'end' ? 100 : done / tot * 100) + '%';
-  const km = PL.done.reduce((s, l) => s + (l.km || 0), 0) + (l.km || 0) * f;
+  const km = PL.done.reduce((s, x) => s + (x.km || 0), 0) + (l.km || 0) * f;
   $('#plKm').textContent = `${fmtKm(Math.round(km))} из ${fmtKm(tripKm(PL.t))}`;
 }
 function arrive() {
@@ -397,50 +418,101 @@ function arrive() {
 function tick(now) {
   if (!PL) return;
   const dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
-  if (!PL.paused && PL.phase !== 'end') {
+  if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-cur')) {
     const l = PL.legs[PL.leg];
-    PL.clock += dt * PL.speed;
-    if (PL.phase === 'move') {
-      const x = Math.min(1, PL.clock / l.dur), f = 0.85 * x + 0.15 * x * x * (3 - 2 * x);  // почти равномерно: без долгого разгона после точки
-      const q = posAt(l, f);
-      PL.veh.setLngLat(q.p);
-      // поворот по дороге: точка маршрута ~70 px впереди (переводим пиксели в километры по текущему масштабу), очень мягкий доворот
-      const vb = PL.vehEl.querySelector('.vbody');
-      const kmPx = 40075 * Math.cos(q.p[1] * D2R) / (512 * 2 ** map.getZoom());
-      const fa = Math.min(1, f + 70 * kmPx / l.len), ahead = posAt(l, fa).p;
-      const pa = map.project(q.p), pb = map.project(ahead);
-      if (Math.hypot(pb.x - pa.x, pb.y - pa.y) > 3) PL.head = lerpAng(PL.head, Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * R2D, 1 - Math.exp(-dt * (l.mode === 'plane' ? 2.5 : 1.8)));
-      if (PL.is3d) showFrame(l.mode, PL.head, l.mode === 'plane' ? Math.sin(Math.PI * f) : 0); else placeIcon(l, f, dt, pb.x - pa.x);
-      PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
-      updateTrail(f);
-      if (x >= 1) { PL.done.push(l); arrive(); PL.phase = 'stop'; PL.clock = 0; setDone(); }
-    } else if (PL.phase === 'stop') {  // без паузы в точке — сразу дальше
-      if (PL.leg < PL.legs.length - 1) { PL.leg++; startLeg(); }
+    PL.clock += dt;
+    const x = Math.min(1, PL.clock / l.dur), f = 0.85 * x + 0.15 * x * x * (3 - 2 * x);
+    const q = posAt(l, f);
+    PL.veh.setLngLat(q.p);
+    const hh = aheadHeading(l, f);
+    if (hh) PL.head = lerpAng(PL.head, hh.h, 1 - Math.exp(-dt * (l.mode === 'plane' ? 2.5 : 1.8)));
+    PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
+    if (PL.is3d) showFrame(l.mode, PL.head, PL.alt); else placeIcon(l, f, dt, hh ? hh.dx : 0);
+    updateTrail(f);
+    if (x >= 1) {
+      PL.done.push(l); arrive();
+      if (PL.leg < PL.legs.length - 1) { PL.leg++; PL.clock = 0; startLeg(false); }
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
-        $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')}`;
-        map.getSource('trip-next').setData({ type: 'FeatureCollection', features: [] });
-        const all = PL.legs.flatMap(l => l.coords); let w = 180, s = 90, e = -180, n = -90; all.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
-        map.fitBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 250, left: 50, right: 50 }, maxZoom: 7, duration: 1500 });
+        $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')} · ${fmtKm(tripKm(PL.t))}`;
+        PL.pm.getSource('trip-ahead').setData({ type: 'FeatureCollection', features: [] });
+        const all = PL.legs.flatMap(z => z.coords); let w = 1e9, s = 90, e = -1e9, n = -90; all.forEach(([a, b]) => { w = Math.min(w, a); e = Math.max(e, a); s = Math.min(s, b); n = Math.max(n, b); });
+        PL.pm.fitBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: 7, pitch: 0, duration: 1500 });
         if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200);
       }
     }
   }
   PL.raf = requestAnimationFrame(tick);
 }
-const lerpAng = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
 function stopPlay() {
   if (!PL) return;
   if (PL.rec) stopRec(true);
   cancelAnimationFrame(PL.raf);
-  PL.markers.forEach(mk => mk.m.remove()); PL.veh.remove();
-  ['trip-cur', 'trip-cur-glow', 'trip-trail', 'trip-trail-glow', 'trip-next'].forEach(id => map.getLayer(id) && map.removeLayer(id));
-  ['trip-cur', 'trip-trail', 'trip-next'].forEach(id => map.getSource(id) && map.removeSource(id));
-  removePlayMap();
-  if (PL.globe) map.setProjection({ type: 'globe' });
-  ['lakes', 'lakes-line'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'));
-  $('#player')?.remove(); document.body.classList.remove('playing');
-  PL = null; applyCountries();
+  try { PL.pm.remove(); } catch (e) { }
+  $('#pmap')?.remove(); $('#player')?.remove(); document.body.classList.remove('playing');
+  PL = null;
+}
+
+/* ---------- видео маршрута ---------- */
+function pickMime() {
+  for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+function startRec() {
+  const mime = pickMime(), src = PL.pm.getCanvas();
+  if (!mime || !src.captureStream) return toast('Этот браузер не умеет записывать видео');
+  const sc = Math.min(1, 1080 / src.width), cv = document.createElement('canvas');
+  cv.width = Math.round(src.width * sc / 2) * 2; cv.height = Math.round(src.height * sc / 2) * 2;
+  const stream = cv.captureStream(30), chunks = [];
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    if (PL?.recCancel) return;
+    const blob = new Blob(chunks, { type: mime.split(';')[0] });
+    shareFile(blob, `${(PL?.t.name || 'маршрут').replace(/[^\p{L}\p{N} _-]/gu, '')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`);
+  };
+  PL.rec = { rec, cv, g: cv.getContext('2d'), sc };
+  PL.pm.on('render', drawRecFrame);
+  $('#plRec').textContent = '⏺'; $('#plRec').classList.add('recording');
+  toast('🎬 Запись — до конца маршрута');
+  restart(); rec.start(250);
+}
+function stopRec(cancel) {
+  if (!PL?.rec) return;
+  PL.pm.off('render', drawRecFrame);
+  PL.recCancel = cancel;
+  try { PL.rec.rec.stop(); } catch (e) { }
+  PL.rec = null;
+  const b = $('#plRec'); if (b) { b.textContent = '🎬'; b.classList.remove('recording'); }
+  if (!cancel) toast('🎬 Видео готово');
+}
+function drawRecFrame() {
+  const R = PL?.rec; if (!R) return;
+  const pm = PL.pm, { g, cv, sc } = R, src = pm.getCanvas(), k = src.width / src.clientWidth * sc;
+  g.drawImage(src, 0, 0, cv.width, cv.height);
+  g.save(); g.scale(k, k);
+  const l = PL.legs[PL.leg], pos = PL.vpos || l.coords[0], size = PL.P.size;
+  if (pos) {
+    const p = pm.project(pos);
+    g.save(); g.translate(p.x, p.y);
+    if (PL.is3d) { const S = Vehicle3D.size * size, fr = Vehicle3D.frame(l.mode, PL.head, PL.alt || 0); if (fr) { g.rotate(fr.rest * D2R); g.drawImage(fr.img, -S / 2, -S / 2, S, S); } }
+    else { const ic = ICON[l.mode], img = getIcon(l.mode); if (img.complete) { if (l.mode === 'plane') g.rotate((PL.head - ic.rot) * D2R); else g.scale(PL.face * ic.face, 1); g.drawImage(img, -ic.w * size / 2, -ic.h * size / 2, ic.w * size, ic.h * size); } }
+    g.restore();
+  }
+  PL.markers.forEach(mk => {
+    if (!mk.el.classList.contains('seen') && !mk.el.classList.contains('next')) return;
+    const p = pm.project([mk.s.lon, mk.s.lat]);
+    g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = ROUTE_COLOR; g.stroke();
+    g.font = '700 12px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif';
+    const tw = g.measureText(mk.s.n).width, pop = mk.el.classList.contains('pop');
+    g.fillStyle = pop ? ROUTE_COLOR : 'rgba(14,18,30,.85)'; roundRect(g, p.x - tw / 2 - 9, p.y + 9, tw + 18, 22, 11); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mk.s.n, p.x, p.y + 20.5);
+  });
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
+  g.font = '800 24px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif'; g.fillText(PL.t.name || 'Маршрут', 20, 50);
+  const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
+  g.font = '600 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText(cap, 20, 82);
+  g.restore();
 }
 
 /* поправка маршрута по Иордании: сначала Мадаба, потом гора Нево */
@@ -473,147 +545,3 @@ function stopPlay() {
   if (ch) save();
 })();
 
-/* ---------- видео маршрута (как в TravelBoast) ----------
-   Каждый кадр карты копируется в отдельный холст, поверх рисуются транспорт, точки и подпись,
-   холст записывается в ролик и потом сохраняется или отправляется. */
-function pickMime() {
-  for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
-  return '';
-}
-function startRec() {
-  const mime = pickMime(), src = map.getCanvas();
-  if (!mime || !src.captureStream && !HTMLCanvasElement.prototype.captureStream) return toast('Этот браузер не умеет записывать видео');
-  const sc = Math.min(1, 1080 / src.width), cv = document.createElement('canvas');
-  cv.width = Math.round(src.width * sc / 2) * 2; cv.height = Math.round(src.height * sc / 2) * 2;
-  const stream = cv.captureStream(30), chunks = [];
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
-  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  rec.onstop = () => {
-    if (PL?.recCancel) return;
-    const blob = new Blob(chunks, { type: mime.split(';')[0] });
-    shareFile(blob, `${(PL?.t.name || 'маршрут').replace(/[^\p{L}\p{N} _-]/gu, '')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`);
-  };
-  PL.rec = { rec, cv, g: cv.getContext('2d'), sc, mime };
-  map.on('render', drawRecFrame);
-  $('#plRec').textContent = '⏺'; $('#plRec').classList.add('recording');
-  toast('🎬 Запись — до конца маршрута');
-  restart(); rec.start(250);
-}
-function stopRec(cancel) {
-  if (!PL?.rec) return;
-  map.off('render', drawRecFrame);
-  PL.recCancel = cancel;
-  try { PL.rec.rec.stop(); } catch (e) { }
-  PL.rec = null;
-  const b = $('#plRec'); if (b) { b.textContent = '🎬'; b.classList.remove('recording'); }
-  if (!cancel) toast('🎬 Видео готово');
-}
-function drawRecFrame() {
-  const R = PL?.rec; if (!R) return;
-  const { g, cv, sc } = R, src = map.getCanvas(), dpr = src.width / src.clientWidth, k = dpr * sc;
-  g.drawImage(src, 0, 0, cv.width, cv.height);
-  g.save(); g.scale(k, k);
-  // транспорт
-  const l = PL.legs[PL.leg], ic = ICON[l.mode], pos = PL.vpos || l.coords[0], img = getIcon(l.mode);
-  if (pos && PL.is3d) {
-    const p = map.project(pos), S = Vehicle3D.size, fr = Vehicle3D.frame(l.mode, PL.head, PL.alt || 0);
-    if (fr) { g.save(); g.translate(p.x, p.y); g.rotate(fr.rest * D2R); g.drawImage(fr.img, -S / 2, -S / 2, S, S); g.restore(); }
-  } else if (pos && img.complete && img.naturalWidth) {
-    const p = map.project(pos), alt = PL.alt || 0;
-    g.save(); g.translate(p.x, p.y);
-    g.shadowColor = 'rgba(0,0,0,.5)';
-    if (l.mode === 'plane') { g.rotate((PL.head - ic.rot) * D2R); g.scale(0.85 + 0.35 * alt, 0.85 + 0.35 * alt); g.shadowBlur = 6 + 8 * alt; g.shadowOffsetX = 4 + 16 * alt; g.shadowOffsetY = 8 + 22 * alt; }
-    else { g.scale(PL.face * ic.face, 1); g.shadowBlur = 5; g.shadowOffsetY = 5; }
-    g.drawImage(img, -ic.w / 2, -ic.h / 2, ic.w, ic.h);
-    g.restore();
-  }
-  // точки маршрута
-  PL.markers.forEach(mk => {
-    if (!mk.el.classList.contains('seen') && !mk.el.classList.contains('next')) return;
-    const p = map.project([mk.s.lon, mk.s.lat]);
-    g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ff5fa2'; g.stroke();
-    g.font = '700 12px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif';
-    const tw = g.measureText(mk.s.n).width, pop = mk.el.classList.contains('pop');
-    g.fillStyle = pop ? '#ff5fa2' : 'rgba(14,18,30,.85)'; roundRect(g, p.x - tw / 2 - 9, p.y + 9, tw + 18, 22, 11); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mk.s.n, p.x, p.y + 20.5);
-  });
-  // подпись: название поездки и текущий участок
-  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8;
-  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
-  g.font = '800 24px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif'; g.fillText(PL.t.name || 'Маршрут', 20, 50);
-  const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
-  g.font = '600 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText(cap, 20, 82);
-  g.restore();
-}
-
-/* ---------- нарисованная карта для проигрывания ----------
-   Всё векторное (никаких картинок-плиток, поэтому гладко при любом масштабе):
-   суша, пустыни, горы, плато, ледники, море, озёра, реки и главные дороги мира (по квадратам вдоль маршрута).
-   Камера чуть наклонена — под тем же углом, что и 3D-транспорт. */
-const PITCH = 38;
-const PM = { ocean: '#0a1222', land: '#1b2335', ice: '#cfd9e6', water: '#1a3a63', river: '#1f4673' };  // тёмная карта: суша чуть светлее моря, реки и озёра одного цвета
-let PMDATA = null;
-async function buildPlayMap(t) {
-  const before = map.getLayer('lakes') ? 'lakes' : 'borders';
-  PL.saved = { ocean: map.getPaintProperty('ocean', 'background-color'), land: map.getPaintProperty('land', 'fill-color'), landOp: map.getPaintProperty('land', 'fill-opacity') };
-  map.setPaintProperty('ocean', 'background-color', PM.ocean);
-  map.setPaintProperty('land', 'fill-color', PM.land); map.setPaintProperty('land', 'fill-opacity', 1);
-  if (map.getLayer('lakes')) map.setPaintProperty('lakes', 'fill-color', PM.water);
-  // тени гор — только на дальнем масштабе, где они гладкие; при приближении плавно исчезают
-  map.addSource('pm-dem', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 8, tiles: DEM });
-  map.addLayer({ id: 'pm-hill', type: 'hillshade', source: 'pm-dem', paint: { 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 6.5, 0.4, 8, 0], 'hillshade-shadow-color': 'rgba(0,0,0,0.55)', 'hillshade-highlight-color': 'rgba(170,190,230,0.14)', 'hillshade-accent-color': 'rgba(0,0,0,0.15)' } }, before);
-  // мягкий свет по побережью
-  map.addLayer({ id: 'pm-coast', type: 'line', source: 'cborders', paint: { 'line-color': '#3d6fb0', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 3, 8, 8], 'line-blur': ['interpolate', ['linear'], ['zoom'], 2, 4, 8, 8], 'line-opacity': 0.22 } }, 'land');
-  try {
-    PMDATA ||= await fetch('data/playmap.json').then(r => r.json());
-    if (!PL) return;
-    const f = k => topojson.feature(PMDATA, PMDATA.objects[k]);
-    map.addSource('pm-regions', { type: 'geojson', data: f('regions'), tolerance: 0.4 });
-    map.addSource('pm-glac', { type: 'geojson', data: f('glaciers'), tolerance: 0.4 });
-    map.addSource('pm-rivers', { type: 'geojson', data: f('rivers'), tolerance: 0.4 });
-    map.addLayer({ id: 'pm-glac', type: 'fill', source: 'pm-glac', paint: { 'fill-color': PM.ice, 'fill-opacity': 0.55 } }, before);
-    map.addLayer({ id: 'pm-rivers', type: 'line', source: 'pm-rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': PM.river, 'line-opacity': 1, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, ['max', 0.3, ['-', 1.6, ['*', 0.15, ['get', 'w']]]], 9, ['max', 1, ['-', 4, ['*', 0.3, ['get', 'w']]]]] } }, before);
-  } catch (e) { }
-}
-/* приглушённые названия крупных городов вокруг маршрута — карта выглядит как настоящая */
-async function cityLabels(t) {
-  if (!CITIES) CITIES = await fetch('data/cities.json').then(r => r.json()).catch(() => []);
-  if (!PL) return;
-  let w = 180, s = 90, e = -180, n = -90;
-  t.stops.forEach(p => { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); });
-  const pad = Math.max(1.5, (e - w) * 0.25, (n - s) * 0.25);
-  const near = c => t.stops.some(p => hav([p.lon, p.lat], [c[3], c[2]]) < 25);
-  const list = CITIES.filter(c => c[3] > w - pad && c[3] < e + pad && c[2] > s - pad && c[2] < n + pad && !near(c)).slice(0, 40);
-  PL.cities = list.map(c => {
-    const el = document.createElement('div'); el.className = 'pmcity' + (c[4] > 1e6 ? ' big' : ''); el.textContent = c[0];
-    return { c, el, m: new maplibregl.Marker({ element: el, subpixelPositioning: true }).setLngLat([c[3], c[2]]).addTo(map) };
-  });
-  PL.cityMarks = PL.cities.map(x => x.m);
-  let pending = false;
-  PL.cityLayout = () => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; layoutCities(); }); };
-  map.on('move', PL.cityLayout); layoutCities();
-}
-/* показываем только те названия, что не налезают друг на друга и на точки маршрута; крупные города — первыми */
-function layoutCities() {
-  if (!PL?.cities) return;
-  const boxes = PL.t.stops.map(s => { const p = map.project([s.lon, s.lat]); return [p.x - 60, p.y - 10, p.x + 60, p.y + 34]; });
-  const W = innerWidth, H = innerHeight;
-  PL.cities.forEach(x => {
-    const p = map.project([x.c[3], x.c[2]]), w = x.c[0].length * 6.6 + 12, b = [p.x - 6, p.y - 9, p.x + w, p.y + 9];
-    const ok = p.x > -20 && p.x < W + 20 && p.y > 0 && p.y < H && !boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-    x.el.style.visibility = ok ? 'visible' : 'hidden';
-    if (ok) boxes.push(b);
-  });
-}
-function addCell(set, c) { const cx = Math.floor((c[0] + 180) / 10), cy = Math.floor((c[1] + 90) / 10); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) set.add(`${cx + dx}_${cy + dy}`); }
-function removePlayMap() {
-  (PL?.cityMarks || []).forEach(m => m.remove());
-  if (PL?.cityLayout) map.off('move', PL.cityLayout);
-  ['pm-hill', 'pm-coast', 'pm-reg-soft', 'pm-reg', 'pm-glac', 'pm-rivers', 'pm-roads-case', 'pm-roads'].forEach(id => map.getLayer(id) && map.removeLayer(id));
-  ['pm-dem', 'pm-regions', 'pm-glac', 'pm-rivers', 'pm-roads'].forEach(id => map.getSource(id) && map.removeSource(id));
-  const s = PL?.saved; if (!s) return;
-  map.setPaintProperty('ocean', 'background-color', s.ocean);
-  map.setPaintProperty('land', 'fill-color', s.land); map.setPaintProperty('land', 'fill-opacity', s.landOp);
-  if (map.getLayer('lakes')) map.setPaintProperty('lakes', 'fill-color', OCEAN);
-  map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
-}
