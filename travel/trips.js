@@ -268,6 +268,11 @@ async function playTrip(t) {
   PL.raf = requestAnimationFrame(tick);
 }
 function setDurations() { PL.legs.forEach(l => l.dur = 0.6 * legWeight(l) / PL.P.speed); PL.total = PL.legs.reduce((s, l) => s + l.dur, 0); }
+/* скорость от ×0,2 до ×3 по логарифмической шкале: ползунок двигается плавно, середина — ×1 (примерно) */
+const SPD_MIN = 0.2, SPD_MAX = 3;
+const posToSpd = p => Math.round(SPD_MIN * (SPD_MAX / SPD_MIN) ** (p / 1000) * 100) / 100;
+const spdToPos = s => Math.round(Math.log(s / SPD_MIN) / Math.log(SPD_MAX / SPD_MIN) * 1000);
+const fmtSpd = s => '×' + s.toFixed(2).replace(/0$/, '').replace('.', ',');
 const fmtLen = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} мин ${Math.round(s % 60)} с`;
 /* после загрузки стиля: подписи по-русски, слои маршрута, точки, транспорт */
 function onStyle() {
@@ -305,7 +310,7 @@ function buildPanel() {
   panel.innerHTML = `<div class="pl-top"><div class="pl-t">${esc(PL.t.name || 'Маршрут')}</div><button class="sh-x" id="plX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="pl-leg" id="plLeg"></div>
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
-    <div class="pl-sl"><span>Скорость</span><input type="range" id="plSpd" min="0.5" max="3" step="0.25" value="${P.speed}"><b id="plSpdV">×${P.speed}</b></div>
+    <div class="pl-sl"><span>Скорость</span><input type="range" id="plSpd" min="0" max="1000" step="1" value="${spdToPos(P.speed)}"><b id="plSpdV">${fmtSpd(P.speed)}</b></div>
     <div class="pl-len" id="plLen"></div>
     <div class="pl-sl"><span id="plSizeL">Размер</span><input type="range" id="plSize" min="0.5" max="2" step="0.05" value="1"><b id="plSizeV">1.00</b></div>
     <div class="seg pl-scope" id="plScope"><button data-sc="mode" class="on" id="plScMode">Все</button><button data-sc="leg" id="plScLeg">Только этот участок</button></div>
@@ -316,7 +321,7 @@ function buildPanel() {
   $('#plPP').onclick = () => { if (PL.phase === 'end') return restart(); PL.paused = !PL.paused; $('#plPP').textContent = PL.paused ? '▶' : '⏸'; };
   $('#plRe').onclick = restart;
   const showLen = () => { $('#plLen').textContent = `Длина ролика: ${fmtLen(PL.total)}`; };
-  $('#plSpd').oninput = e => { P.speed = +e.target.value; $('#plSpdV').textContent = '×' + P.speed; savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; showLen(); };
+  $('#plSpd').oninput = e => { P.speed = posToSpd(+e.target.value); $('#plSpdV').textContent = fmtSpd(P.speed); savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; showLen(); };
   showLen();
   $('#plSize').oninput = e => {
     const v = +e.target.value, l = PL.t.legs[PL.leg];
