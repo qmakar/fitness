@@ -7,17 +7,37 @@ const LS = {get(k,d){try{const v=localStorage.getItem('bm.'+k);return v==null?d:
 
 // ---------- что двигаем ----------
 const L = '#ff6b4a', Rc = '#5cc8ff', L2 = '#ffb35c', R2 = '#8f8cff';
+const two = (a, b, z, k = [['f','arrowleft'],['j','arrowright']]) => [{n:a,s:a,c:L,k:k[0],z},{n:b,s:b,c:Rc,k:k[1],z}];
+// g: группа (тело или лицо), fig: какую фигуру показывать, both: подпись, когда двигать одновременно
 const MODES = {
-  glutes:   {n:'Ягодицы', how:'Сожми ягодицу той стороны, где плитка коснулась линии. "Держи" значит удерживать сжатие, пока плитка не пройдёт. Две плитки сразу: сжимай обе.',
-             lanes:[{n:'Левая',s:'Л',c:L,k:['f','arrowleft']},{n:'Правая',s:'П',c:Rc,k:['j','arrowright']}]},
-  shoulders:{n:'Плечи', how:'Подними плечо к уху и опусти. "Держи" значит задержать плечо наверху. Две плитки: оба плеча сразу.',
-             lanes:[{n:'Левое',s:'Л',c:L,k:['f','arrowleft']},{n:'Правое',s:'П',c:Rc,k:['j','arrowright']}]},
-  feet:     {n:'Стопы', how:'Поднимись на носок той ноги и опустись. "Держи" значит постоять на носке. Две плитки: на обоих носках.',
-             lanes:[{n:'Левая пятка',s:'Л',c:L,k:['f','arrowleft']},{n:'Правая пятка',s:'П',c:Rc,k:['j','arrowright']}]},
-  hands:    {n:'Кисти', how:'Сожми кулак той руки и раскрой. "Держи" значит удержать кулак. Две плитки: оба кулака.',
-             lanes:[{n:'Левый кулак',s:'Л',c:L,k:['f','arrowleft']},{n:'Правый кулак',s:'П',c:Rc,k:['j','arrowright']}]},
-  mix:      {n:'Микс: плечи и ягодицы', how:'Четыре дорожки: крайние для плеч, средние для ягодиц. Плечо поднимаешь, ягодицу сжимаешь.',
-             lanes:[{n:'Л. плечо',s:'ЛП',c:L2,k:['d']},{n:'Л. ягодица',s:'Л',c:L,k:['f']},{n:'П. ягодица',s:'П',c:Rc,k:['j']},{n:'П. плечо',s:'ПП',c:R2,k:['k']}]}
+  glutes:   {g:'body', fig:'back', n:'Ягодицы', both:{'0,1':'Обе вместе'}, lanes:two('Левая','Правая',['gluteal']),
+             how:'Сожми ягодицу той стороны, где плитка коснулась линии. "Держи" значит удерживать сжатие, пока полоса не пройдёт. Соединённая плитка: сжимай обе.'},
+  shoulders:{g:'body', fig:'back', n:'Плечи', both:{'0,1':'Оба плеча'}, lanes:two('Левое','Правое',['trapezius','deltoids']),
+             how:'Подними плечо к уху и опусти. "Держи" значит задержать плечо наверху. Соединённая плитка: оба плеча.'},
+  chest:    {g:'body', fig:'front', n:'Грудь', both:{'0,1':'Обе вместе'}, lanes:two('Левая','Правая',['chest']),
+             how:'Напряги грудную мышцу той стороны, как будто давишь ладонью в стол. Если по отдельности не выходит, напрягай обе: со временем получится. Фигура показана как в зеркале.'},
+  arms:     {g:'body', fig:'front', n:'Руки', both:{'0,1':'Обе руки'}, lanes:two('Левая','Правая',['biceps','forearm']),
+             how:'Согни руку и напряги бицепс, потом расслабь. "Держи" значит не отпускать напряжение. Фигура показана как в зеркале.'},
+  hands:    {g:'body', fig:'back', n:'Кисти', both:{'0,1':'Оба кулака'}, lanes:two('Левая','Правая',['hands','forearm']),
+             how:'Сожми кулак той руки и раскрой. "Держи" значит удержать кулак.'},
+  feet:     {g:'body', fig:'back', n:'Стопы', both:{'0,1':'На оба носка'}, lanes:two('Левая','Правая',['calves','ankles','feet']),
+             how:'Поднимись на носок той ноги и опустись. "Держи" значит постоять на носке.'},
+  mix:      {g:'body', fig:'back', n:'Плечи и ягодицы', both:{'0,3':'Оба плеча','1,2':'Обе ягодицы'},
+             lanes:[{n:'Л. плечо',s:'Л. плечо',c:L2,k:['d'],z:['trapezius','deltoids']},{n:'Л. ягодица',s:'Л. ягод.',c:L,k:['f'],z:['gluteal']},{n:'П. ягодица',s:'П. ягод.',c:Rc,k:['j'],z:['gluteal']},{n:'П. плечо',s:'П. плечо',c:R2,k:['k'],z:['trapezius','deltoids']}],
+             how:'Четыре дорожки: крайние для плеч (поднять), средние для ягодиц (сжать). Соединённые плитки: обе части сразу.'},
+  eyes:     {g:'face', fig:'face', n:'Глаза', both:{'0,1':'Зажмурься'}, lanes:two('Влево','Вправо',['eyes']),
+             how:'Переведи взгляд влево или вправо, голову не поворачивай. "Держи" значит задержать взгляд. Соединённая плитка: крепко зажмурься.'},
+  brows:    {g:'face', fig:'face', n:'Брови', both:{'0,1':'Обе брови'}, lanes:two('Левая','Правая',['brows']),
+             how:'Подними бровь той стороны. Не получается одной, поднимай обе: это тоже тренировка. Лицо показано как в зеркале.'},
+  tongue:   {g:'face', fig:'face', n:'Язык', both:{'0,1':'Надуй щёки'}, lanes:two('В левую щёку','В правую щёку',['cheeks']),
+             how:'Упрись языком изнутри в левую или правую щёку. Соединённая плитка: надуй обе щёки.'},
+  nose:     {g:'face', fig:'face', n:'Нос', both:{'0,1':'Раздуй ноздри'}, lanes:two('Левая ноздря','Правая ноздря',['nostril']),
+             how:'Приподними ноздрю с одной стороны, как будто морщишь нос сбоку. Соединённая плитка: раздуй обе ноздри на вдохе.'},
+  ears:     {g:'face', fig:'face', n:'Уши', both:{'0,1':'Оба уха'}, lanes:two('Левое','Правое',['ears']),
+             how:'Попробуй пошевелить ухом: подними брови, улыбнись, сожми зубы и найди мышцу над ухом. Получается не у всех, это нормально: важна попытка.'},
+  facemix:  {g:'face', fig:'face', n:'Брови и глаза', both:{'0,3':'Обе брови','1,2':'Зажмурься'},
+             lanes:[{n:'Л. бровь',s:'Л. бровь',c:L2,k:['d'],z:['brows']},{n:'Л. глаз',s:'Подмигни',c:L,k:['f'],z:['eyes']},{n:'П. глаз',s:'Подмигни',c:Rc,k:['j'],z:['eyes']},{n:'П. бровь',s:'П. бровь',c:R2,k:['k'],z:['brows']}],
+             how:'Крайние дорожки: подними бровь. Средние: подмигни этим глазом. Соединённые плитки: обе сразу.'}
 };
 // Классика и народные мелодии: сами произведения в общественном достоянии, сайт играет их своим синтезатором.
 // Ноты: имя:длительность в долях. R = пауза. Аккорды: по одному на такт (4 доли).
@@ -52,7 +72,7 @@ STYLES.forEach(s=>{ if(s.mel){ s.notes=parseMel(s.mel); s.len=s.notes.reduce((a,
 const DIFF = [{id:'easy',n:'Легко'},{id:'mid',n:'Средне'},{id:'hard',n:'Сложно'}];
 const COUNTS = [30,60,100];
 
-const S = {mode:LS.get('r.mode','glutes'), style:LS.get('r.style','ode'), diff:LS.get('r.diff','easy'), count:LS.get('r.count',60), auto:false, file:null};
+const S = {mode:MODES[LS.get('r.mode','glutes')]?LS.get('r.mode','glutes'):'glutes', style:LS.get('r.style','ode'), diff:LS.get('r.diff','easy'), count:LS.get('r.count',60), auto:false, file:null};
 
 // ---------- стили ----------
 const css = `
@@ -84,6 +104,7 @@ const css = `
 .rgame.auto .rfig{height:32vh}
 .rgame .rfig svg{width:100%;height:100%;display:block}
 .rgame .rfig path{fill:#3b4770;stroke:#141a30;stroke-width:1.5}
+.rgame .rfig .fbase{fill:#3b4770}.rgame .rfig .fdeco{fill:#2f3a5c}.rgame .rfig .fhair{fill:#262f4d}.rgame .rfig .fpup{fill:#141a30}.rgame .rfig .fol{fill:none;stroke:#9aa8d0;opacity:.5;stroke-width:2}
 .rgame .rfig .rol{fill:none;stroke:#9aa8d0;opacity:.5;stroke-width:2;vector-effect:non-scaling-stroke}
 .rgame .pads{display:grid;gap:8px;max-width:760px;width:100%;margin:0 auto;padding:8px 12px calc(14px + env(safe-area-inset-bottom))}
 .rgame .pad{border:0;border-radius:18px;min-height:76px;font-weight:700;font-size:15px;color:#151a2b;opacity:.85;touch-action:none}
@@ -139,7 +160,8 @@ const g = s => game.querySelector(s);
 
 // ---------- настройки ----------
 function renderSet(){
-  $('#rMode').innerHTML = Object.entries(MODES).map(([k,m])=>`<button class="chip" data-v="${k}" aria-pressed="${S.mode===k}">${m.n}</button>`).join('');
+  const mc = ([k,m])=>`<button class="chip" data-v="${k}" aria-pressed="${S.mode===k}">${m.n}</button>`;
+  $('#rMode').innerHTML = `<span class="mute" style="width:100%;font-size:14px">Тело</span>`+Object.entries(MODES).filter(e=>e[1].g==='body').map(mc).join('')+`<span class="mute" style="width:100%;font-size:14px;margin-top:4px">Лицо</span>`+Object.entries(MODES).filter(e=>e[1].g==='face').map(mc).join('');
   $('#rHow').textContent = MODES[S.mode].how;
   const tk = s=>`<button class="trk" data-v="${s.id}" aria-pressed="${S.style===s.id}"><b>${s.n}</b><small>${s.d} · ${s.bpm} ударов в минуту</small></button>`;
   $('#rTracks').innerHTML = `<p class="mute" style="grid-column:1/-1;font-size:14px">Классика и народные мелодии</p>`+STYLES.filter(s=>s.mel).map(tk).join('')
@@ -333,17 +355,19 @@ function makeMelChart(st, nl, diff, target, seed){
 // ---------- фигура в игре: подсвечиваем, чем двигать ----------
 let BODY=null, figLanes=[];
 fetch('body.json').then(r=>r.json()).then(j=>BODY=j).catch(()=>{});
-const ZON={glutes:[['gluteal'],['gluteal']],shoulders:[['trapezius','deltoids'],['trapezius','deltoids']],feet:[['calves','ankles','feet'],['calves','ankles','feet']],
-  hands:[['hands','forearm'],['hands','forearm']],mix:[['trapezius','deltoids'],['gluteal'],['gluteal'],['trapezius','deltoids']]};
 function buildFig(){
-  const box=g('#gFig'); figLanes=[];
+  const box=g('#gFig'), m=MODES[S.mode], nl=m.lanes.length, sides=nl===2?['L','R']:['L','L','R','R'];
+  figLanes=m.lanes.map(()=>[]);
+  let svg;
+  if(m.fig==='face'){ if(!window.FACE){box.innerHTML='';return} box.innerHTML=window.FACE.svg({cls:'fz',id:'rfc'}); svg=box.querySelector('svg');
+    svg.querySelectorAll('path.fz').forEach(p=>{const key=p.dataset.part||p.dataset.z; m.lanes.forEach((ln,i)=>{if(ln.z.includes(key)&&p.dataset.side===sides[i])figLanes[i].push(p)})});
+    return; }
   if(!BODY){box.innerHTML='';return}
-  const b=(BODY[LS.get('sex','f')]||BODY.f).back, vb=b.vb.split(' ').map(Number), mid=vb[0]+vb[2]/2;
+  const b=(BODY[LS.get('sex','f')]||BODY.f)[m.fig], vb=b.vb.split(' ').map(Number), mid=vb[0]+vb[2]/2;
   box.innerHTML=`<svg viewBox="${b.vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g>${b.p.map(([sl,ds])=>ds.map(d=>`<path data-s="${sl}" d="${d}"/>`).join('')).join('')}</g><path class="rol" d="${b.o}"/></svg>`;
-  const svg=box.querySelector('svg'), zs=ZON[S.mode], sides=zs.length===2?['L','R']:['L','L','R','R'];
-  figLanes=zs.map(()=>[]); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  svg=box.querySelector('svg'); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   svg.querySelectorAll('path[data-s]').forEach(p=>{const bb=p.getBBox(),side=bb.x+bb.width/2<mid?'L':'R';
-    zs.forEach((z,i)=>{if(z.includes(p.dataset.s)&&sides[i]===side){figLanes[i].push(p);x0=Math.min(x0,bb.x);y0=Math.min(y0,bb.y);x1=Math.max(x1,bb.x+bb.width);y1=Math.max(y1,bb.y+bb.height)}})});
+    m.lanes.forEach((ln,i)=>{if(ln.z.includes(p.dataset.s)&&sides[i]===side){figLanes[i].push(p);x0=Math.min(x0,bb.x);y0=Math.min(y0,bb.y);x1=Math.max(x1,bb.x+bb.width);y1=Math.max(y1,bb.y+bb.height)}})});
   if(x1>x0){const w=x1-x0,h=y1-y0,pad=Math.max(w,h)*.3,hh=h+pad*2,ww=Math.max(w+pad*2,vb[2]*.55);
     svg.setAttribute('viewBox',`${(x0+x1)/2-ww/2} ${(y0+y1)/2-hh/2} ${ww} ${hh}`)}
 }
@@ -386,6 +410,8 @@ function start(){
   }
   Object.assign(G, {notes:chart.notes, moves:chart.moves, done:0, combo:0, maxc:0, p:0, gd:0, m:0, paused:false, ended:false, flash:new Array(nl).fill(-9), msg:null});
   G.held.clear();
+  const byT={}; G.notes.forEach(n=>{if(n.ch)(byT[n.t]=byT[n.t]||[]).push(n)});
+  Object.values(byT).forEach(p=>{if(p.length===2){p.sort((x,y)=>x.l-y.l);p[0].pair=p[1];p[1].pair=p[0];p[0].lead=true}});
   g('#gTitle').textContent = `${m.n} · ${S.style==='file'?S.file.name:STYLES.find(s=>s.id===S.style).n}`;
   g('#gPads').style.gridTemplateColumns = `repeat(${nl},minmax(0,1fr))`;
   g('#gPads').innerHTML = S.auto ? '' : m.lanes.map((l,i)=>`<button class="pad" data-l="${i}" style="background:${l.c}">${l.n}<br><small style="font-weight:600;opacity:.7">${l.k[0].toUpperCase()}</small></button>`).join('');
@@ -468,10 +494,24 @@ function loop(){
       if(bot>top){cx.fillStyle=hexA(ln.c,n.early||n.judged==='miss'?.18:.42); rr(x+8,top,w-16,bot-top,14); cx.fill();
         cx.fillStyle='rgba(255,255,255,.9)'; cx.font='700 14px Onest,sans-serif'; if(bot-top>40) cx.fillText(n.holding?'Держи!':'Держи',x+w/2,Math.max(top+20,Math.min(bot-24,hy-60)));} }
     if(n.judged && n.judged!=='miss') continue;
-    const a = n.judged==='miss'?.3:1;
-    cx.globalAlpha=a; cx.fillStyle=ln.c; rr(x,y-16,w,32,14); cx.fill();
-    cx.fillStyle='rgba(255,255,255,.35)'; rr(x+6,y-13,w-12,8,4); cx.fill();
-    cx.fillStyle='#151a2b'; cx.font='800 16px Onest,sans-serif'; cx.fillText(n.ch?'Вместе':ln.s,x+w/2,y+2); cx.globalAlpha=1;
+    const a = n.judged==='miss'?.3:1, pr=n.pair, joined = pr && (!pr.judged||pr.judged==='miss') ;
+    cx.globalAlpha=a;
+    if(joined && Math.abs(pr.l-n.l)===1){                 // соседние дорожки: одна общая плитка через границу
+      if(!n.lead){cx.globalAlpha=1;continue}
+      const x2=pr.l*lw+14+w, gr=cx.createLinearGradient(x,0,x2,0); gr.addColorStop(0,ln.c); gr.addColorStop(1,m.lanes[pr.l].c);
+      cx.fillStyle=gr; rr(x,y-18,x2-x,36,16); cx.fill();
+      cx.fillStyle='rgba(255,255,255,.35)'; rr(x+8,y-14,x2-x-16,8,4); cx.fill();
+      label(m.both[[n.l,pr.l].join(',')]||'Вместе',(x+x2)/2,y+2,x2-x-16);
+    }else{
+      cx.fillStyle=ln.c; rr(x,y-16,w,32,14); cx.fill();
+      cx.fillStyle='rgba(255,255,255,.35)'; rr(x+6,y-13,w-12,8,4); cx.fill();
+      if(joined){                                          // дальние дорожки: перемычка между плитками
+        if(n.lead){ const x2=pr.l*lw+14; cx.fillStyle='rgba(255,255,255,.55)'; cx.fillRect(x+w,y-4,x2-x-w,8);
+          const txt=m.both[[n.l,pr.l].join(',')]||'Вместе'; cx.font='800 14px Onest,sans-serif'; const tw=cx.measureText(txt).width+18, mx=(x+w+x2)/2;
+          cx.fillStyle='#fff'; rr(mx-tw/2,y-14,tw,28,14); cx.fill(); cx.fillStyle='#151a2b'; cx.fillText(txt,mx,y+1); }
+      }else label(ln.s,x+w/2,y+2,w-10);
+    }
+    cx.globalAlpha=1;
   }
   // отсчёт и оценка
   const cnt = g('#gMsg');
@@ -484,6 +524,7 @@ function loop(){
     cx.font='800 26px Unbounded,sans-serif'; cx.fillText(txt,W/2,hy-110-(t-G.msg.t)*40); cx.globalAlpha=1;
   }
 }
+function label(txt,x,y,max){let f=16;cx.font=`800 ${f}px Onest,sans-serif`;while(f>11&&cx.measureText(txt).width>max){f--;cx.font=`800 ${f}px Onest,sans-serif`}cx.fillStyle='#151a2b';cx.fillText(txt,x,y)}
 function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${Math.max(0,Math.min(1,a))})`}
 function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
 
@@ -558,7 +599,7 @@ function prev(ts){
     px.fillStyle='rgba(255,255,255,.8)';px.font='600 13px Onest,sans-serif';px.textAlign='center';px.fillText(ln.n,x+lw/2,hy+40)});
   for(let b=Math.floor(t/beat)-1;b*beat<t+ap;b++){
     const l=((b*7)%5+b)%nl, y=hy-(b*beat-t)/ap*hy; if(y>hy+20||y<-20) continue;
-    if(b%3===0&&nl===2){[0,1].forEach(k=>{const x=x0+k*lw;px.fillStyle=m.lanes[k].c;prr(x+14,y-14,lw-28,28,12);px.fill()})}
+    if(b%3===0&&nl===2){const g2=px.createLinearGradient(x0,0,x0+lw*2,0);g2.addColorStop(0,m.lanes[0].c);g2.addColorStop(1,m.lanes[1].c);px.fillStyle=g2;prr(x0+14,y-15,lw*2-28,30,13);px.fill()}
     else{const x=x0+l*lw;px.fillStyle=m.lanes[l].c;prr(x+14,y-14,lw-28,28,12);px.fill()}
   }
   px.fillStyle='#fff';px.font='700 15px Unbounded,sans-serif';px.textAlign='center';

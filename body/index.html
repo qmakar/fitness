@@ -57,6 +57,7 @@ path.z:hover{fill:var(--bodyhi)}
 path.sel{stroke:#fff;stroke-width:5}
 .halo path{fill:var(--edge);stroke:var(--edge);stroke-width:4;vector-effect:non-scaling-stroke;opacity:.6;pointer-events:none}
 .hair{fill:#2f3a5c;pointer-events:none}
+.fbase{fill:var(--body)}.fdeco{fill:#3a4766}.fhair{fill:#2a3454;pointer-events:none}.fpup{fill:#1e2742;pointer-events:none}.fol{fill:none;stroke:var(--edge);stroke-width:2;opacity:.6;pointer-events:none}
 .ol{fill:none;stroke:var(--edge);stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none;opacity:.6}
 .dot{fill:var(--acc);stroke:#fff;stroke-width:4;pointer-events:none}
 .pulse{fill:none;stroke:var(--acc2);stroke-width:4;pointer-events:none;animation:pl 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
@@ -109,7 +110,7 @@ section.s .wrap>header{display:flex;flex-direction:column;gap:8px;margin-bottom:
 .mapg{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
 @media(min-width:900px){.mapg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .mapfig{background:var(--stage);border-radius:24px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff}
-.pair{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px}
+.pair{display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;gap:4px;align-items:center}
 .pair .fig{height:min(52vh,460px);max-width:none}
 .pair p{text-align:center;color:var(--soft);font-size:13px}
 .legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
@@ -180,7 +181,7 @@ footer b{color:#fff}
     </div>
     <div class="stage">
       <div class="ctl">
-        <div class="seg" id="side"><button data-v="front" aria-pressed="true">Спереди</button><button data-v="back" aria-pressed="false">Сзади</button></div>
+        <div class="seg" id="side"><button data-v="front" aria-pressed="true">Спереди</button><button data-v="back" aria-pressed="false">Сзади</button><button data-v="face" aria-pressed="false">Лицо</button></div>
         <div class="seg sexsel"><button data-v="f" aria-pressed="true">Фигура 1</button><button data-v="m" aria-pressed="false">Фигура 2</button></div>
       </div>
       <div class="fig" id="fig"><p class="mute">Загружаю фигуру…</p></div>
@@ -224,7 +225,7 @@ footer b{color:#fff}
   <header><h2>Моя карта</h2><p class="mute">Чем ярче место, тем чаще ты его отмечал(а). Нажми на зону, чтобы прочитать о ней.</p></header>
   <div class="mapg">
     <div class="mapfig">
-      <div class="pair"><div><div class="fig" id="mapF"></div><p>Спереди</p></div><div><div class="fig" id="mapB"></div><p>Сзади</p></div></div>
+      <div class="pair"><div><div class="fig" id="mapF"></div><p>Спереди</p></div><div><div class="fig" id="mapB"></div><p>Сзади</p></div><div><div class="fig" id="mapL"></div><p>Лицо</p></div></div>
       <div class="legend"><span>реже</span><div></div><span>чаще</span></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:16px">
@@ -300,6 +301,7 @@ footer b{color:#fff}
 <div class="toast" id="toast" hidden><span id="tmsg"></span><button id="undo">Отменить</button></div>
 
 <script src="content.js"></script>
+<script src="face.js"></script>
 <script src="rhythm.js" defer></script>
 <script>
 {
@@ -350,13 +352,14 @@ function figSVG(side,sex){
   return `<svg viewBox="${b.vb}" role="img" aria-label="Силуэт тела, ${side==='front'?'спереди':'сзади'}"><defs><clipPath id="cT${u}"><rect/></clipPath><clipPath id="cB${u}"><rect/></clipPath></defs><g class="halo">${halo}</g><g>${paths}</g><path class="ol" d="${b.o}"/><g class="dots"></g></svg>`;
 }
 function mountFig(el,side){
+  if(side==='face'){el.innerHTML=window.FACE?FACE.svg({id:'fc'+(++uidc)}):'';return}
   el.innerHTML=figSVG(side,S.sex);
   if(side==='front'){const h=el.querySelector('[data-z=head]');if(h){const bb=h.getBBox(),y=bb.y+bb.height*.62;
     const [t,bt]=el.querySelectorAll('clipPath rect');
     const set=(r,y0,hh)=>{r.setAttribute('x',bb.x-60);r.setAttribute('width',bb.width+120);r.setAttribute('y',y0);r.setAttribute('height',hh)};
     set(t,bb.y-200,y-bb.y+200);set(bt,y,bb.height+200)}}
 }
-function drawAll(){if(!BODY)return;mountFig($('fig'),S.side);mountFig($('mapF'),'front');mountFig($('mapB'),'back');paintTool();renderMap()}
+function drawAll(){if(!BODY)return;mountFig($('fig'),S.side);mountFig($('mapF'),'front');mountFig($('mapB'),'back');mountFig($('mapL'),'face');paintTool();renderMap()}
 function svgPt(e,el){const sv=el.querySelector('svg'),p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(sv.getScreenCTM().inverse())}
 function paintTool(){
   const el=$('fig');el.querySelectorAll('path.z').forEach(p=>{const z=p.dataset.z;
@@ -444,7 +447,7 @@ function heat(v){const st=[[69,82,122],[255,207,122],[255,107,74],[217,45,92]];i
   const x=Math.min(1,v)*3,i=Math.min(2,Math.floor(x)),f=x-i,a=st[i],b=st[i+1];return `rgb(${a.map((c,j)=>Math.round(c+(b[j]-c)*f)).join(',')})`}
 function renderMap(){
   const st=stats();
-  ['mapF','mapB'].forEach(id=>$(id).querySelectorAll('path.z').forEach(p=>{p.style.fill=st.max?heat(st.z[p.dataset.z]/st.max):'';p.setAttribute('aria-label',Z[p.dataset.z].n)}));
+  ['mapF','mapB','mapL'].forEach(id=>$(id).querySelectorAll('path.z').forEach(p=>{p.style.fill=st.max?heat(st.z[p.dataset.z]/st.max):'';p.setAttribute('aria-label',Z[p.dataset.z].n)}));
   $('per').innerHTML=[[7,'7 дней'],[30,'30 дней'],[0,'Всё время']].map(([v,n])=>`<button class="chip" data-v="${v}" aria-pressed="${S.per===v}">${n}</button>`).join('')
     +(checks.length?'':`<button class="chip" data-demo="1" aria-pressed="${S.demo}">Показать пример</button>`);
   $('fsens').innerHTML=[{k:'tension',n:'Напряжение'},{k:'all',n:'Все ощущения'},...SENS].map(s=>`<button class="chip" data-k="${s.k}" aria-pressed="${S.fs===s.k}">${s.c?`<i style="background:${s.c}"></i>`:''}${s.n}</button>`).join('');
@@ -509,7 +512,7 @@ function toast(msg,undo){$('tmsg').textContent=msg;$('undo').hidden=!undo;$('toa
 $('side').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.side=v;mountFig($('fig'),v);renderTool()}};
 document.querySelector('.sexsel').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.sex=v;LS.set('sex',v);S.dots=[];drawAll();renderTool()}};
 $('fig').addEventListener('click',e=>{const p=e.target.closest('path.z');if(p)openZone(p.dataset.z,svgPt(e,$('fig')))});
-['mapF','mapB'].forEach(id=>$(id).addEventListener('click',e=>{const p=e.target.closest('path.z');if(p)zoneInfo(p.dataset.z)}));
+['mapF','mapB','mapL'].forEach(id=>$(id).addEventListener('click',e=>{const p=e.target.closest('path.z');if(p)zoneInfo(p.dataset.z)}));
 $('sens').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;S.sel=S.sel.includes(k)?S.sel.filter(x=>x!==k):[...S.sel,k];renderSheet();paintTool()};
 $('lvl').onclick=e=>{const v=+e.target.closest('button')?.dataset.v;if(v){S.lvl=v;renderSheet()}};
 $('zok').onclick=()=>{if(!S.sel.length)return;const m={z:S.zone,s:S.sel.slice(),i:S.lvl};const i=S.draft.findIndex(x=>x.z===S.zone);
