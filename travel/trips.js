@@ -191,6 +191,7 @@ function renderEditor(body, t) {
     ${t.stops.length ? '' : '<p class="ed-hint">Добавьте первую точку — например, город, откуда вылетаете.</p>'}
     ${t.stops.length >= 2 ? `<button class="btn primary block" id="edPlay" style="margin-top:16px">▶ Смотреть маршрут</button>
     <button class="btn block" id="edMark" style="margin-top:10px">✓ Отметить страны и места маршрута</button>` : ''}
+    <button class="btn block" id="edCopy" style="margin-top:10px">⧉ Копировать маршрут</button>
     <button class="btn danger block" id="edDel" style="margin-top:10px">Удалить маршрут</button>`;
   body.innerHTML = html;
   $('#edBack').onclick = () => { if (!t.stops.length && !t.name) { S.trips = S.trips.filter(x => x !== t); save(); } editTrip = null; renderTrips(); };
@@ -260,6 +261,18 @@ function renderEditor(body, t) {
     save(); applyCountries(); renderPlaces(); refreshVisitedRegions();
     toast(`✓ Страны отмечены${np ? `, мест добавлено: ${np}` : ''}`);
   });
+  $('#edCopy').onclick = async () => {
+    // независимая копия: свои точки, участки и свои экземпляры фото — правки копии не трогают основной маршрут
+    const c = JSON.parse(JSON.stringify(t));
+    c.id = uid(); c.name = (t.name || 'Маршрут') + ' (копия)';
+    for (const s of c.stops) {
+      if (!s.ph) continue;
+      try { const b = await photoGet(s.ph); if (b) { const id = 'ph' + uid(); await photoPut(id, b); s.ph = id; } else delete s.ph; } catch (e) { delete s.ph; }
+    }
+    S.trips.splice(S.trips.indexOf(t) + 1, 0, c); save();
+    editTrip = c; renderTrips(); toast('⧉ Копия создана — теперь вы в ней');
+    $('#page-trips').scrollTop = 0;
+  };
   $('#edDel').onclick = () => { if (!confirm(`Удалить маршрут «${t.name || 'без названия'}»?`)) return; S.trips = S.trips.filter(x => x !== t); editTrip = null; save(); renderTrips(); };
 }
 
@@ -386,7 +399,7 @@ function buildPanel() {
     <div class="pl-len" id="plLen"></div>
     <div class="pl-sl"><span id="plSizeL">Размер</span><input type="range" id="plSize" min="0" max="1000" step="1" value="500"><b id="plSizeV">1.00</b></div>
     <div class="seg pl-scope" id="plScope"><button data-sc="mode" class="on" id="plScMode">Все</button><button data-sc="leg" id="plScLeg">Только этот участок</button></div>
-    <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plMap" class="pl-b">${MAP_STYLES[P.style].n}</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
+    <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plMap" class="pl-b">${MAP_STYLES[P.style].n}</button><button id="plRec" class="pl-b" title="Создать видео">🎬</button><button id="plHide" class="pl-b" title="Скрыть панель — для записи экрана">⛶</button><div class="pl-km" id="plKm"></div></div>
     <div class="pl-attr">© OpenFreeMap · © OpenStreetMap · маршруты OSRM</div>`;
   document.body.appendChild(panel);
   $('#plX').onclick = () => stopPlay();
@@ -407,7 +420,9 @@ function buildPanel() {
     sizeUi(); sizeVeh();
   });
   $('#plMap').onclick = () => { P.style = P.style === 'dark' ? 'bright' : 'dark'; savePset(P); $('#plMap').textContent = MAP_STYLES[P.style].n; PL.phase = 'load'; PL.pm.setStyle(MAP_STYLES[P.style].url); };
-  $('#plRec').onclick = () => PL.rec ? stopRec(false) : startRec();
+  $('#plRec').onclick = () => { if (PL.offline) { PL.cancelRender = true; return; } PL.rec ? stopRec(false) : startRec(); };
+  $('#plHide').onclick = () => { PL.clean = true; document.body.classList.add('plclean'); frameLeg(PL.legs[PL.leg], false); toast('Коснитесь карты, чтобы вернуть панель'); };
+  $('#pmap').addEventListener('click', () => { if (!PL?.clean) return; PL.clean = false; document.body.classList.remove('plclean'); frameLeg(PL.legs[PL.leg], false); });
   $('#plBar').onclick = e => {
     const r = $('#plBar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
     let acc = 0, i = 0; for (; i < PL.legs.length - 1; i++) { if (acc + PL.legs[i].dur > f * PL.total) break; acc += PL.legs[i].dur; }
@@ -488,16 +503,17 @@ function startLeg(jump) {
   updateTrail(0);
 }
 /* камера: участок целиком; по земле — с наклоном, перелёт — сверху; переход плавный и начинается сразу */
+const padB = () => (PL.clean || PL.offline) ? 90 : 330;  // без панели (запись экрана / видео) — карта на весь экран
 function legView(l) {
   if (l === PL.legs[PL.legs.length - 1]) return endView();  // последний участок — сразу весь путь, без второго движения камеры в конце
   const pm = PL.pm, plane = l.mode === 'plane', pitch = plane ? 0 : 50;
   let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
-  const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 90, right: 90 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
+  const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: padB(), left: 90, right: 90 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
   return { center: c.center, zoom: c.zoom, pitch, bearing: 0 };
 }
 function endView() {
   const all = PL.legs.flatMap(z => z.coords); let w = 1e9, s = 90, e = -1e9, n = -90; all.forEach(([a, b]) => { w = Math.min(w, a); e = Math.max(e, a); s = Math.min(s, b); n = Math.max(n, b); });
-  const c = PL.pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: 7, pitch: 0 });
+  const c = PL.pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: padB(), left: 50, right: 50 }, maxZoom: 7, pitch: 0 });
   return { center: c.center, zoom: c.zoom, pitch: 0, bearing: 0 };
 }
 /* до старта заранее загружаем карту для всех кадров маршрута: каждый участок целиком, его начало и конец крупно, общий вид в конце */
@@ -536,8 +552,23 @@ async function preloadMap() {
 }
 function frameLeg(l, jump) {
   const pm = PL.pm, plane = l.mode === 'plane', opts = legView(l);
-  if (jump) pm.jumpTo(opts);
-  else { const d = plane ? Math.max(500, Math.min(900, l.dur * 1000 * 0.3)) : Math.max(600, Math.min(1800, l.dur * 1000 * 0.45)); pm.flyTo({ ...opts, duration: d, curve: 1.3, essential: true }); }
+  if (jump) { PL.cam = null; pm.jumpTo(opts); }
+  else camFly(opts, plane ? Math.max(500, Math.min(900, l.dur * 1000 * 0.3)) : Math.max(600, Math.min(1800, l.dur * 1000 * 0.45)));
+}
+/* движение камеры: вживую — анимация карты; при создании видео — по кадрам, чтобы ролик был идеально ровным */
+function camFly(opts, ms) {
+  const pm = PL.pm;
+  if (!PL.offline) { pm.flyTo({ ...opts, duration: ms, curve: 1.3, essential: true }); return; }
+  const c = pm.getCenter(), m0 = maplibregl.MercatorCoordinate.fromLngLat(c), m1 = maplibregl.MercatorCoordinate.fromLngLat(opts.center);
+  PL.cam = { m0, m1, z0: pm.getZoom(), z1: opts.zoom ?? pm.getZoom(), p0: pm.getPitch(), p1: opts.pitch ?? pm.getPitch(), t: 0, dur: ms / 1000 };
+}
+function camStep(dt) {
+  const k = PL.cam; if (!k) return;
+  k.t += dt; const x = Math.min(1, k.t / k.dur), e = x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+  const dz = Math.min(1.2, Math.abs(k.z0 - k.z1) * 0.15 + Math.hypot(k.m1.x - k.m0.x, k.m1.y - k.m0.y) * 2 ** k.z0 * 0.4);  // лёгкое отдаление в середине пролёта
+  const m = new maplibregl.MercatorCoordinate(k.m0.x + (k.m1.x - k.m0.x) * e, k.m0.y + (k.m1.y - k.m0.y) * e);
+  PL.pm.jumpTo({ center: m.toLngLat(), zoom: k.z0 + (k.z1 - k.z0) * e - dz * Math.sin(Math.PI * e), pitch: k.p0 + (k.p1 - k.p0) * e, bearing: 0 });
+  if (x >= 1) PL.cam = null;
 }
 function posAt(l, f) {
   const d = f * l.len, cs = l.coords, cum = l.cum;
@@ -609,7 +640,15 @@ function arrive() {
 function tick(now) {
   if (!PL) return;
   let dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
+  if (PL.offline) { PL.raf = requestAnimationFrame(tick); return; }  // идёт создание видео — оно двигает всё само, по кадрам
   if (PL.rec) { PL.dtAvg = PL.dtAvg ? PL.dtAvg * 0.9 + dt * 0.1 : dt; dt = PL.dtAvg; }  // при записи шаг ровный: подтормаживание не даёт рывка
+  step(dt);
+  if (PL.markers.length) clampLabels();
+  if (PL.rec) PL.pm.triggerRepaint();  // при записи карта перерисовывается каждый кадр, даже когда стоит
+  PL.raf = requestAnimationFrame(tick);
+}
+function step(dt) {
+  camStep(dt);
   if (PL.hold > 0 && !PL.paused) { PL.hold -= dt; if (PL.hold <= 0) { PL.hold = 0; hidePhoto(); } }
   else if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-leg-0')) {
     const l = PL.legs[PL.leg];
@@ -622,7 +661,7 @@ function tick(now) {
     PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
     { // транспорт у края экрана — камера мягко догоняет, чтобы он не пропадал
       const p = PL.pm.project(q.p), W = innerWidth, H = innerHeight;
-      if (l !== PL.legs[PL.legs.length - 1] && (p.x < 30 || p.x > W - 30 || p.y < 60 || p.y > H - 340) && !PL.pm.isMoving()) PL.pm.easeTo({ center: q.p, duration: 700, essential: true });
+      if (l !== PL.legs[PL.legs.length - 1] && (p.x < 30 || p.x > W - 30 || p.y < 60 || p.y > H - padB() - 10) && !PL.pm.isMoving() && !PL.cam) camFly({ center: q.p }, 700);
     }
     if (PL.is3d) showFrame(l.mode, PL.head, PL.alt); else placeIcon(l, f, dt, hh ? hh.dx : 0);
     updateTrail(f);
@@ -632,13 +671,10 @@ function tick(now) {
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
         $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')} · ${fmtKm(tripKm(PL.t))}`;
-        if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200 + PL.hold * 1000);
+        if (PL.rec && !PL.offline) setTimeout(() => PL && PL.rec && stopRec(false), 2200 + PL.hold * 1000);
       }
     }
   }
-  if (PL.markers.length) clampLabels();
-  if (PL.rec) PL.pm.triggerRepaint();  // при записи карта перерисовывается каждый кадр, даже когда стоит
-  PL.raf = requestAnimationFrame(tick);
 }
 function stopPlay() {
   if (!PL) return;
@@ -655,13 +691,76 @@ function pickMime() {
   for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
-function startRec() {
+/* ---------- видео «рендером»: кадр за кадром по 1/30 с, ждём карту, кодируем в MP4 (WebCodecs) — ролик ровный на любом телефоне ---------- */
+function loadScript(src) { return new Promise((r, j) => { if (window.Mp4Muxer) return r(); const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = j; document.head.appendChild(s); }); }
+async function canRender(w, h) {
+  if (!window.VideoEncoder || !window.VideoFrame) return null;
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'vp09.00.40.08']) {
+    const cfg = { codec, width: w, height: h, bitrate: 8e6, framerate: 30, ...(codec.startsWith('avc') ? { avc: { format: 'avc' } } : {}) };
+    try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (e) { }
+  }
+  return null;
+}
+async function renderVideo() {
+  const pm = PL.pm, src = pm.getCanvas(), me = PL;
+  const sc = Math.min(1, 1080 / src.width), cv = document.createElement('canvas');
+  cv.width = Math.round(src.width * sc / 2) * 2; cv.height = Math.round(src.height * sc / 2) * 2;
+  const cfg = await canRender(cv.width, cv.height);
+  if (!cfg) return false;
+  try { await loadScript('vendor/mp4-muxer.js'); } catch (e) { return false; }
+  const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: cfg.codec.startsWith('avc') ? 'avc' : 'vp9', width: cv.width, height: cv.height }, fastStart: 'in-memory' });
+  let err = null;
+  const enc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => { err = e; } });
+  enc.configure(cfg);
+  PL.rec = { cv, g: cv.getContext('2d'), sc, offline: true };
+  PL.offline = true; PL.cancelRender = false;
+  document.body.classList.add('rendering');
+  const ov = document.createElement('div'); ov.id = 'plRender'; ov.innerHTML = '<div>🎬 Создаю видео… <b>0%</b></div><button class="btn" id="plRenderX">Отмена</button>'; document.body.appendChild(ov);
+  $('#plRenderX').onclick = () => { PL.cancelRender = true; };
+  $('#plRec').textContent = '⏺'; $('#plRec').classList.add('recording');
+  goLeg(0, true); PL.paused = false; showPhoto(0);
+  const holds = PL.markers.filter(mk => mkPhoto(mk)).length * PHOTO_HOLD, est = (PL.total + holds + 2.5) * 30;
+  const dt = 1 / 30;
+  let n = 0, endT = 0;
+  const idle = ms => new Promise(r => { const tm = setTimeout(r, ms); pm.once('idle', () => { clearTimeout(tm); r(); }); });
+  const frame = () => new Promise(r => { pm.once('render', () => { try { drawRecFrame(); } catch (e) { console.error('drawRecFrame', e); err ||= e; } r(); }); pm.triggerRepaint(); });
+  try {
+    while (PL === me && !PL.cancelRender && !err) {
+      if (n > 0) step(dt);
+      if (PL.phase === 'end') { endT += dt; if (endT > 2.2 && PL.hold <= 0) break; }
+      clampLabels();
+      if (!pm.areTilesLoaded()) await idle(2500);  // кадр ждёт, пока карта догрузится — в видео не будет пустых мест
+      await frame();
+      const vf = new VideoFrame(cv, { timestamp: Math.round(n * 1e6 / 30), duration: Math.round(1e6 / 30) });
+      enc.encode(vf, { keyFrame: n % 60 === 0 }); vf.close(); n++;
+      while (enc.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 5));
+      if (n % 6 === 0) { const b = ov.querySelector('b'); if (b) b.textContent = Math.min(99, Math.round(n / est * 100)) + '%'; }
+      if (n > 30 * 600) break;  // предохранитель: не дольше 10 минут видео
+    }
+    const cancelled = PL !== me || PL.cancelRender || err;
+    if (!cancelled) {
+      await enc.flush(); muxer.finalize();
+      const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+      shareFile(blob, `${(me.t.name || 'маршрут').replace(/[^\p{L}\p{N} _-]/gu, '')}.mp4`);
+      toast('🎬 Видео готово');
+    } else if (err) toast('Не удалось создать видео: ' + (err.message || err));
+  } finally {
+    try { enc.close(); } catch (e) { }
+    ov.remove(); document.body.classList.remove('rendering');
+    if (PL === me) { PL.offline = false; PL.rec = null; PL.cam = null; PL.last = performance.now(); const b = $('#plRec'); if (b) { b.textContent = '🎬'; b.classList.remove('recording'); } frameLeg(PL.legs[PL.leg], true); }
+  }
+  return true;
+}
+async function startRec() {
+  if (await renderVideo()) return;
+  startRecLive();
+}
+function startRecLive() {
   const mime = pickMime(), src = PL.pm.getCanvas();
   if (!mime || !src.captureStream) return toast('Этот браузер не умеет записывать видео');
   const sc = Math.min(1, 900 / src.width), cv = document.createElement('canvas');
   cv.width = Math.round(src.width * sc / 2) * 2; cv.height = Math.round(src.height * sc / 2) * 2;
-  let stream = cv.captureStream(0);  // кадр в видео — ровно когда он нарисован (requestFrame), а не по своему таймеру
-  if (typeof stream.getVideoTracks()[0]?.requestFrame !== 'function') stream = cv.captureStream(30);  // браузер не умеет — по таймеру
+  const stream = cv.captureStream(30);
   const chunks = [];
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
@@ -670,7 +769,7 @@ function startRec() {
     const blob = new Blob(chunks, { type: mime.split(';')[0] });
     shareFile(blob, `${(PL?.t.name || 'маршрут').replace(/[^\p{L}\p{N} _-]/gu, '')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`);
   };
-  PL.rec = { rec, cv, g: cv.getContext('2d'), sc, track: stream.getVideoTracks()[0] };
+  PL.rec = { rec, cv, g: cv.getContext('2d'), sc };
   PL.pm.on('render', drawRecFrame);
   $('#plRec').textContent = '⏺'; $('#plRec').classList.add('recording');
   toast('🎬 Запись — до конца маршрута');
@@ -715,10 +814,10 @@ function drawRecFrame() {
     g.fillStyle = pop ? ROUTE_COLOR : 'rgba(14,18,30,.85)'; roundRect(g, cx - tw / 2 - 9, p.y + 9, tw + 18, h, 11); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((s, k) => g.fillText(s, cx, p.y + 9 + 4 + 7.5 + 15 * k));
     const ph = mk.el.classList.contains('thumb') && mkPhoto(mk);
-    if (ph?.img.complete) { g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6; g.fillStyle = '#fff'; roundRect(g, p.x - 19, p.y - 50, 38, 38, 7); g.fill(); g.restore(); coverDraw(g, ph.img, p.x - 17, p.y - 48, 34, 34, 5); }
+    if (ph && ph.img?.complete) { g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6; g.fillStyle = '#fff'; roundRect(g, p.x - 19, p.y - 50, 38, 38, 7); g.fill(); g.restore(); coverDraw(g, ph.img, p.x - 17, p.y - 48, 34, 34, 5); }
   });
   const pop = PL.hold > 0 && mkPhoto(PL.markers.find(m => m.idx.includes(PL.holdIdx)));
-  if (pop?.img.complete) {  // окошко с фото по центру
+  if (pop && pop.img?.complete) {  // окошко с фото по центру
     const W = src.clientWidth, H = src.clientHeight, w = pop.tall ? Math.min(W - 90, 290) : Math.min(W - 40, 350), h = pop.tall ? w * 4 / 3 : w * 0.75, x = (W - w) / 2, y = H * 0.44 - (h + 44) / 2;
     const a = Math.min(1, (PHOTO_HOLD - PL.hold) / 0.3, PL.hold / 0.3);
     g.save(); g.globalAlpha = a; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 26; g.fillStyle = pop.bg; roundRect(g, x - 7, y - 7, w + 14, h + 50, 20); g.fill(); g.restore();
@@ -730,7 +829,6 @@ function drawRecFrame() {
   const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
   g.font = '600 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText(cap, 20, 82);
   g.restore();
-  R.track?.requestFrame?.();
 }
 
 /* поправка маршрута по Иордании: сначала Мадаба, потом гора Нево */

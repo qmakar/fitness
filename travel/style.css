@@ -434,3 +434,13 @@ body.playing .maplibregl-ctrl-attrib { display: none; }
 #plPhoto img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; display: block; }
 #plPhoto.tall img { aspect-ratio: 3 / 4; }
 #plPhoto div { color: #fff; font-weight: 700; font-size: 16px; text-align: center; padding: 11px 8px 13px; line-height: 1.25; }
+
+/* панель можно спрятать (для записи экрана) */
+#player { transition: transform .35s cubic-bezier(.3,.9,.3,1), opacity .3s; }
+body.plclean #player { transform: translateY(calc(100% + 60px)); opacity: 0; pointer-events: none; }
+body.plclean .toast { bottom: 40px; }
+#plHide { font-size: 18px; }
+/* создание видео */
+#plRender { position: fixed; z-index: 40; left: 50%; top: calc(env(safe-area-inset-top) + 16px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 16px; background: rgba(14,18,30,.92); color: #fff; font-weight: 650; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); white-space: nowrap; }
+#plRender .btn { padding: 7px 12px; font-size: 13px; }
+body.rendering #player { opacity: .5; pointer-events: none; }
