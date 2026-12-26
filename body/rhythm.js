@@ -6,7 +6,7 @@ const $ = s => root.querySelector(s);
 const LS = {get(k,d){try{const v=localStorage.getItem('bm.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bm.'+k,JSON.stringify(v))}catch(e){}}};
 
 // ---------- что двигаем ----------
-const L = '#E0956A', Rc = '#4FB5C8', L2 = '#C99B36', R2 = '#8DB4DA';
+const L = '#FF6B3D', Rc = '#00E5FF', L2 = '#FFD23F', R2 = '#C08BFF';
 const two = (a, b, z, k = [['f','arrowleft'],['j','arrowright']]) => [{n:a,s:a,c:L,k:k[0],z},{n:b,s:b,c:Rc,k:k[1],z}];
 // g: группа (тело или лицо), fig: какую фигуру показывать, both: подпись, когда двигать одновременно
 const MODES = {
@@ -83,6 +83,18 @@ const tileLabel = (mk, l) => { const m=MODES[mk]; if(m.lanes[0].all||!SHORT[mk])
 // Классика и народные мелодии: сами произведения в общественном достоянии, сайт играет их своим синтезатором.
 // Ноты: имя:длительность в долях. R = пауза. Аккорды: по одному на такт (4 доли).
 const STYLES = [
+  // Настоящие записи: OpenGameArt.org, лицензия CC0 (можно везде, в том числе за деньги). Темп и сетка долей измерены заранее.
+  {id:'groove',    rec:'music/groove.mp3',    n:'The Groove',          d:'section31',          bpm:120,   off:-.004, dur:180},
+  {id:'simplebeat',rec:'music/simplebeat.mp3',n:'Simple Action Beat',  d:'LushoGames',         bpm:120,   off:.004,  dur:120},
+  {id:'disco',     rec:'music/disco.mp3',     n:'Funky Disco Beats',   d:'Fupi',               bpm:110,   off:-.004, dur:133},
+  {id:'lofihh',    rec:'music/lofi.mp3',      n:'Lofi Hip Hop',        d:'omfgdude',           bpm:120.04,off:.305,  dur:150},
+  {id:'chilllofi', rec:'music/chilllofi.mp3', n:'Chill Lofi',          d:'omfgdude',           bpm:79,    off:.05,   dur:123},
+  {id:'rfactory',  rec:'music/rfactory.mp3',  n:'Rhythm Factory',      d:'Zane Little Music',  bpm:96,    off:-.093, dur:180},
+  {id:'tribal',    rec:'music/tribal.mp3',    n:'Tribal',              d:'Of Far Different Nature', bpm:100, off:.005, dur:180},
+  {id:'workout',   rec:'music/workout.mp3',   n:"Mom's Workout CD",    d:'Zane Little Music',  bpm:140,   off:.023,  dur:102},
+  {id:'wednesday', rec:'music/wednesday.mp3', n:'Wednesday Night',     d:'Zane Little Music',  bpm:140,   off:.03,   dur:176},
+  {id:'techno',    rec:'music/techno.mp3',    n:'Technomania101',      d:'Fupi',               bpm:141.98,off:.208,  dur:130},
+  {id:'race',      rec:'music/race.mp3',      n:'Winning the Race',    d:'section31',          bpm:145,   off:-.003, dur:139},
   {id:'ode',   n:'Ода к радости', d:'Бетховен', bpm:104, drums:'pop', lead:'square',
    mel:'E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 E4:1.5 D4:.5 D4:2 E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 D4:1.5 C4:.5 C4:2 D4:1 D4:1 E4:1 C4:1 D4:1 E4:.5 F4:.5 E4:1 C4:1 D4:1 E4:.5 F4:.5 E4:1 D4:1 C4:1 D4:1 G3:2 E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 D4:1.5 C4:.5 C4:2',
    ch:'C G C G C G C C G C G C C G C C'},
@@ -116,7 +128,7 @@ STYLES.forEach(s=>{ if(s.mel){ s.notes=parseMel(s.mel); s.len=s.notes.reduce((a,
 const DIFF = [{id:'easy',n:'Легко'},{id:'mid',n:'Средне'},{id:'hard',n:'Сложно'}];
 const COUNTS = [30,60,100];
 
-const S = {kind:LS.get('r.kind2','levels'), combo:COMBOS[LS.get('r.combo','body')]?LS.get('r.combo','body'):'body', custom:LS.get('r.custom',['glutes','eyes','shoulders']).filter(k=>MODES[k]), per:LS.get('r.per',8), mode:MODES[LS.get('r.mode','glutes')]?LS.get('r.mode','glutes'):'glutes', style:LS.get('r.style','ode'), diff:LS.get('r.diff','easy'), count:LS.get('r.count',60), auto:false, file:null};
+const S = {kind:LS.get('r.kind2','levels'), combo:COMBOS[LS.get('r.combo','body')]?LS.get('r.combo','body'):'body', custom:LS.get('r.custom',['glutes','eyes','shoulders']).filter(k=>MODES[k]), per:LS.get('r.per',8), mode:MODES[LS.get('r.mode','glutes')]?LS.get('r.mode','glutes'):'glutes', style:LS.get('r.style2','groove'), diff:LS.get('r.diff','easy'), count:LS.get('r.count',60), auto:false, file:null};
 
 // ---------- стили ----------
 const css = `
@@ -240,8 +252,9 @@ function renderSet(){
   $('#rMode').innerHTML = `<span class="mute" style="width:100%;font-size:14px">Тело</span>`+Object.entries(MODES).filter(e=>e[1].g==='body').map(mc).join('')+`<span class="mute" style="width:100%;font-size:14px;margin-top:4px">Лицо</span>`+Object.entries(MODES).filter(e=>e[1].g==='face').map(mc).join('');
   $('#rHow').textContent = S.kind==='levels' ? 'Части тела вперемешку: на каждой плитке написано, чем двигать, а внизу подсвечивается на фигуре. С каждым уровнем быстрее, гуще и чаще смена, потом добавляется лицо. Промахнулся, минус сердечко. Сложность задаёт, с какого уровня начать.' : S.kind==='combo' ? `Каждую часть ${S.per} движений, перед сменой короткая пауза и подсказка, чем двигать дальше. Порядок виден вверху во время упражнения.` : MODES[S.mode].how;
   const tk = s=>`<button class="trk" data-v="${s.id}" aria-pressed="${S.style===s.id}"><b>${s.n}</b><small>${s.d} · ${s.bpm} ударов в минуту</small></button>`;
-  $('#rTracks').innerHTML = `<p class="mute" style="grid-column:1/-1;font-size:14px">Классика и народные мелодии</p>`+STYLES.filter(s=>s.mel).map(tk).join('')
-    +`<p class="mute" style="grid-column:1/-1;font-size:14px;margin-top:6px">Ритмы</p>`+STYLES.filter(s=>!s.mel).map(tk).join('')
+  $('#rTracks').innerHTML = `<p class="mute" style="grid-column:1/-1;font-size:14px">Треки, живой звук</p>`+STYLES.filter(s=>s.rec).map(tk).join('')
+    +`<p class="mute" style="grid-column:1/-1;font-size:14px;margin-top:6px">Классика и народные мелодии (играет сайт)</p>`+STYLES.filter(s=>s.mel).map(tk).join('')
+    +`<p class="mute" style="grid-column:1/-1;font-size:14px;margin-top:6px">Простые ритмы (играет сайт)</p>`+STYLES.filter(s=>!s.mel&&!s.rec).map(tk).join('')
     + (S.file?`<button class="trk" data-v="file" aria-pressed="${S.style==='file'}"><b>${esc(S.file.name)}</b><small>Твой файл · около ${S.file.bpm} ударов в минуту</small></button>`:'');
   $('#rDiff').innerHTML = DIFF.map(d=>`<button class="chip" data-v="${d.id}" aria-pressed="${S.diff===d.id}">${d.n}</button>`).join('');
   $('#rCount').innerHTML = S.kind==='combo' ? PER.map(c=>`<button class="chip" data-v="${c}" aria-pressed="${S.per===c}">${c}</button>`).join('') : COUNTS.map(c=>`<button class="chip" data-v="${c}" aria-pressed="${S.count===c}">${c}</button>`).join('');
@@ -253,7 +266,7 @@ const seq = () => S.kind==='levels' ? ['lvl'] : S.kind==='one' ? [S.mode] : S.co
 const key = () => [S.kind==='levels'?'levels':S.kind==='one'?S.mode:'c-'+S.combo,S.style==='file'?'file':S.style,S.diff].join('.');
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('#rMode').onclick = e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.mode=v;LS.set('r.mode',v);renderSet()}};
-$('#rTracks').onclick = e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.style=v;if(v!=='file')LS.set('r.style',v);renderSet();previewBpm()}};
+$('#rTracks').onclick = e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.style=v;if(v!=='file')LS.set('r.style2',v);renderSet();previewBpm()}};
 $('#rDiff').onclick = e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.diff=v;LS.set('r.diff',v);renderSet()}};
 $('#rCount').onclick = e=>{const v=+e.target.closest('button')?.dataset.v;if(!v)return;if(S.kind==='combo'){S.per=v;LS.set('r.per',v)}else{S.count=v;LS.set('r.count',v)}renderSet()};
 $('#rKind').onclick = e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.kind=v;LS.set('r.kind2',v);renderSet()}};
@@ -545,6 +558,12 @@ function start(){
     gen = (beat, nl, k, dd=S.diff, pp=per) => makeChart(beatAt, b.length, nl, dd, pp, 7+k, null, Math.round(beat/4));
     G.bpm = S.file.bpm; title = S.file.name;
     G.t0 = 0;
+  }else if(STYLES.find(s=>s.id===S.style)?.rec){
+    const st = STYLES.find(s=>s.id===S.style), spb = 60/st.bpm, nb = Math.floor((st.dur-st.off-3)/spb);
+    const beatAt = i => st.off + i*spb;
+    T = x => st.off + x*spb;
+    gen = (beat, nl, k, dd=S.diff, pp=per) => makeChart(beatAt, nb, nl, dd, pp, st.bpm*7+nl+k*13+Date.now()%97, null, Math.round(beat/4));
+    G.bpm = st.bpm; title = st.n;
   }else{
     const st = STYLES.find(s=>s.id===S.style), spb = 60/st.bpm;
     T = x => x*spb;
@@ -594,7 +613,9 @@ function start(){
   (async()=>{
     try{
       let url;
+      const stR = STYLES.find(x=>x.id===S.style);
       if(S.style==='file' && S.file){ url = S.file.url; player.loop = false; }
+      else if(stR?.rec){ url = stR.rec; player.loop = false; }
       else { const st = STYLES.find(x=>x.id===S.style), blob = await renderSong(S.style); if(run!==G.run) return; if(songUrl) URL.revokeObjectURL(songUrl); url = songUrl = URL.createObjectURL(blob); player.loop = true; G.loopDur = period(st)*60/st.bpm; }
       player.src = url; player.currentTime = 0; clock = {last:0, at:performance.now()}; G.loops = 0;
       await player.play();
@@ -663,7 +684,7 @@ function loop(){
     else if(t > n.t+.18) judge(n,'miss');
   }
   const last = G.notes.length ? Math.max(...G.notes.map(n=>n.t+n.d)) : 0;
-  if(!G.ended && !G.over && t > last+1.2) finish();
+  if(!G.ended && !G.over && (t > last+1.2 || (G.live && player.ended))) finish();
   paintFig(t);
   // рисуем
   const r = cv.getBoundingClientRect(), W=r.width, H=r.height, hy=H*.84, lw=W/nl, beat=60/G.bpm;
