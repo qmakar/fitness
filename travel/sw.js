@@ -1,5 +1,5 @@
 // Как в «Тренировках»: сеть в приоритете (правки приходят сразу), без сети — из кэша.
-const CACHE = 'travel-v52';
+const CACHE = 'travel-v53';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'trips.js', 'vehicle3d.js', 'vendor/three/three.module.min.js', 'vendor/three/RoundedBoxGeometry.js', 'vendor/three/RoomEnvironment.js', 'img/plane.png', 'img/bus.png', 'img/car.png', 'img/train.png', 'img/ferry.png', 'img/walk.png', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/topojson-client.min.js',
   'data/meta.json', 'data/countries.json', 'data/cities.json', 'data/lakes.json', 'data/playmap.json'];

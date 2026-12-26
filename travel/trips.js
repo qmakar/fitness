@@ -409,7 +409,6 @@ function startLeg(jump) {
   else vb.replaceChildren(getIcon(l.mode));
   sizeVeh(); sizeUi(); vb.style.filter = PL.is3d ? '' : vb.style.filter;
   frameLeg(l, jump);
-  PL.waitTiles = performance.now();  // не стартуем участок, пока его карта не готова (максимум 4 с)
   const h0 = aheadHeading(l, 0); if (h0) PL.head = h0.h;
   PL.face = null; PL.faceAcc = 0;
   PL.veh.setLngLat(l.coords[0]);
@@ -491,12 +490,6 @@ function arrive() {
 function tick(now) {
   if (!PL) return;
   const dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
-  if (PL.waitTiles && !PL.paused && PL.phase === 'move') {
-    const pm = PL.pm;
-    if ((!pm.isMoving() && pm.areTilesLoaded()) || now - PL.waitTiles > 4000) PL.waitTiles = 0;
-    else if (pm.isMoving() && PL.clock < PL.legs[PL.leg].dur * 0.3) { /* камера ещё летит — транспорт уже может трогаться */ }
-    else { PL.raf = requestAnimationFrame(tick); return; }
-  }
   if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-cur')) {
     const l = PL.legs[PL.leg];
     PL.clock += dt;
