@@ -3,7 +3,7 @@
    Данные хранятся только в localStorage телефона. */
 
 const KEY = 'travel-v1';
-const BUILD = 54;  // номер версии приложения; тот же номер лежит в version.txt на сайте
+const BUILD = 55;  // номер версии приложения; тот же номер лежит в version.txt на сайте
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
