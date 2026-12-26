@@ -247,8 +247,9 @@ async function playTrip(t) {
   stopPlay();
   const P = pset();
   const legs = t.legs.map(l => {
-    const tol = Math.max(0.0012, Math.min(0.008, (l.km || 10) * 0.00003));
-    const cs = l.mode === 'plane' ? l.coords : chaikin(simplify(l.coords, tol), 5), cum = [0];
+    // сильное сглаживание: от дороги остаётся общее направление, изгибы превращаются в плавные дуги (тем сильнее, чем длиннее участок)
+    const tol = Math.max(0.004, Math.min(0.25, (l.km || 10) / 111 * 0.03));
+    const cs = l.mode === 'plane' ? l.coords : chaikin(simplify(l.coords, tol), 6), cum = [0];
     for (let i = 1; i < cs.length; i++) cum.push(cum[i - 1] + hav(cs[i - 1], cs[i]));
     const mc = cs.map(([x, y]) => [x / 360, Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, y)) * D2R / 2)) / (2 * Math.PI)]), mcum = [0];
     for (let i = 1; i < mc.length; i++) mcum.push(mcum[i - 1] + Math.hypot(mc[i][0] - mc[i - 1][0], mc[i][1] - mc[i - 1][1]));
