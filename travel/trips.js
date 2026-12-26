@@ -260,7 +260,7 @@ async function playTrip(t) {
   goTab('map'); closeSheet(); if (mode === 'country') exitCountry();
   document.body.classList.add('playing');
   const box = document.createElement('div'); box.id = 'pmap'; document.body.appendChild(box);
-  const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
+  const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, maxTileCacheSize: 3000, fadeDuration: 0, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
   PL = { t, legs, pm, leg: 0, phase: 'load', clock: 0, paused: false, last: performance.now(), markers: [], done: [], head: 0, P };
   setDurations();
   buildPanel();
@@ -289,7 +289,7 @@ function onStyle() {
   pm.addLayer({ id: 'trip-cur-case', type: 'line', source: 'trip-cur', layout: lay, paint: { 'line-width': 7, 'line-gradient': g0 } });
   pm.addLayer({ id: 'trip-cur', type: 'line', source: 'trip-cur', layout: lay, paint: { 'line-width': 4, 'line-gradient': g0 } });
   if (!PL.markers.length) makeMarkers();
-  if (PL.phase === 'load') { PL.phase = 'move'; goLeg(PL.leg, true); }
+  if (PL.phase === 'load') { const me = PL; preloadMap().then(ok => { if (ok && PL === me) { PL.phase = 'move'; goLeg(PL.leg, true); } }); }
   else { startLeg(true); }
 }
 function makeMarkers() {
@@ -334,7 +334,7 @@ function buildPanel() {
     else if (l.size == null) { l.size = P.sizes[l.mode] ?? 1; save(); }
     sizeUi(); sizeVeh();
   });
-  $('#plMap').onclick = () => { P.style = P.style === 'dark' ? 'bright' : 'dark'; savePset(P); $('#plMap').textContent = MAP_STYLES[P.style].n; PL.pm.setStyle(MAP_STYLES[P.style].url); };
+  $('#plMap').onclick = () => { P.style = P.style === 'dark' ? 'bright' : 'dark'; savePset(P); $('#plMap').textContent = MAP_STYLES[P.style].n; PL.phase = 'load'; PL.pm.setStyle(MAP_STYLES[P.style].url); };
   $('#plRec').onclick = () => PL.rec ? stopRec(false) : startRec();
   $('#plBar').onclick = e => {
     const r = $('#plBar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
@@ -344,6 +344,7 @@ function buildPanel() {
 }
 function restart() { goLeg(0, true); PL.paused = false; $('#plPP').textContent = '⏸'; }
 function goLeg(i, jump) {
+  if (PL.phase === 'load') return;  // карта ещё загружается
   PL.leg = i; PL.done = PL.legs.slice(0, i); PL.phase = 'move';
   PL.markers.forEach(mk => { mk.el.classList.toggle('seen', mk.idx.some(k => k <= i)); mk.el.classList.remove('next'); });
   startLeg(jump);
@@ -415,11 +416,52 @@ function startLeg(jump) {
   updateTrail(0);
 }
 /* камера: участок целиком; по земле — с наклоном, перелёт — сверху; переход плавный и начинается сразу */
-function frameLeg(l, jump) {
+function legView(l) {
   const pm = PL.pm, plane = l.mode === 'plane', pitch = plane ? 0 : 50;
   let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
   const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
-  const opts = { center: c.center, zoom: c.zoom, pitch, bearing: 0 };
+  return { center: c.center, zoom: c.zoom, pitch, bearing: 0 };
+}
+function endView() {
+  const all = PL.legs.flatMap(z => z.coords); let w = 1e9, s = 90, e = -1e9, n = -90; all.forEach(([a, b]) => { w = Math.min(w, a); e = Math.max(e, a); s = Math.min(s, b); n = Math.max(n, b); });
+  const c = PL.pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: 7, pitch: 0 });
+  return { center: c.center, zoom: c.zoom, pitch: 0, bearing: 0 };
+}
+/* до старта заранее загружаем карту для всех кадров маршрута: каждый участок целиком, его начало и конец крупно, общий вид в конце */
+async function preloadMap() {
+  const pm = PL.pm, me = PL, views = [];
+  PL.legs.forEach(l => {
+    const v = legView(l); views.push(v);
+    // промежуточные точки пролёта камеры и транспорт крупнее (камера догоняет его у края)
+    for (const f of [0.25, 0.5, 0.75]) views.push({ ...v, center: posAt(l, f).p });
+  });
+  views.push(endView());
+  for (let i = 0; i < views.length; i++) {
+    if (PL !== me) return false;
+    $('#plLeg').innerHTML = `⏳ Загружаю карту… ${Math.round(i / views.length * 100)}%`;
+    pm.jumpTo(views[i]);
+    await new Promise(r => { const tm = setTimeout(r, 6000); pm.once('idle', () => { clearTimeout(tm); r(); }); });
+  }
+  // кадры 3D-транспорта: машины и автобусы — все углы, самолёт — курсы своего перелёта на всех высотах
+  if (window.Vehicle3D) {
+    const jobs = new Set();
+    PL.legs.forEach(l => {
+      if (!Vehicle3D.has(l.mode)) return;
+      if (l.mode !== 'plane') { for (let h = 0; h < 360; h += 3) jobs.add(l.mode + '|' + h + '|0'); return; }
+      pm.jumpTo(legView(l));
+      for (let k = 0; k <= 20; k++) { const hh = aheadHeading(l, Math.min(0.98, k / 20)); if (!hh) continue; for (let d = -15; d <= 15; d += 3) for (let a = 0; a <= 4; a++) jobs.add('plane|' + (hh.h + d) + '|' + a / 4); }
+    });
+    let n = 0;
+    for (const j of jobs) {
+      if (PL !== me) return false;
+      const [m, h, a] = j.split('|'); Vehicle3D.frame(m, +h, +a);
+      if (++n % 20 === 0) { $('#plLeg').innerHTML = `⏳ Готовлю транспорт… ${Math.round(n / jobs.size * 100)}%`; await new Promise(r => setTimeout(r, 0)); }
+    }
+  }
+  return PL === me;
+}
+function frameLeg(l, jump) {
+  const pm = PL.pm, plane = l.mode === 'plane', opts = legView(l);
   if (jump) pm.jumpTo(opts);
   else { const d = plane ? Math.max(500, Math.min(900, l.dur * 1000 * 0.3)) : Math.max(600, Math.min(1800, l.dur * 1000 * 0.45)); pm.flyTo({ ...opts, duration: d, curve: 1.3, essential: true }); }
 }
@@ -468,8 +510,7 @@ function tick(now) {
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
         $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')} · ${fmtKm(tripKm(PL.t))}`;
-        const all = PL.legs.flatMap(z => z.coords); let w = 1e9, s = 90, e = -1e9, n = -90; all.forEach(([a, b]) => { w = Math.min(w, a); e = Math.max(e, a); s = Math.min(s, b); n = Math.max(n, b); });
-        PL.pm.fitBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: 7, pitch: 0, duration: 1500 });
+        PL.pm.easeTo({ ...endView(), duration: 1500 });
         if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200);
       }
     }
