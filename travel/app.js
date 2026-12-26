@@ -3,7 +3,7 @@
    Данные хранятся только в localStorage телефона. */
 
 const KEY = 'travel-v1';
-const BUILD = 42;  // номер версии приложения; тот же номер лежит в version.txt на сайте
+const BUILD = 43;  // номер версии приложения; тот же номер лежит в version.txt на сайте
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -191,7 +191,7 @@ function initMap() {
     center: [40, 35], zoom: 1.35, minZoom: 0.6, maxZoom: 12,
     dragRotate: false, pitchWithRotate: false, touchPitch: false,
     renderWorldCopies: true,
-    canvasContextAttributes: { antialias: true, preserveDrawingBuffer: true },  // чтобы карту можно было записать в видео
+    canvasContextAttributes: { antialias: true, preserveDrawingBuffer: false },  // кадр для видео копируется сразу после отрисовки, без замедляющего режима
     style: {
       version: 8,
       projection: { type: S.settings.globe ? 'globe' : 'mercator' },

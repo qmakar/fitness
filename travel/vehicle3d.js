@@ -10,7 +10,8 @@ const SIZE = 132;  // css px холста
 const canvas = document.createElement('canvas');
 canvas.className = 'v3d';
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
-renderer.setPixelRatio(Math.min(3, window.devicePixelRatio || 1));
+const DPR = Math.min(2.5, window.devicePixelRatio || 1);
+renderer.setPixelRatio(DPR);
 renderer.setSize(SIZE, SIZE, false);
 canvas.style.width = canvas.style.height = SIZE + 'px';
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -25,7 +26,7 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x2a3346, 0.55));
 const sun = new THREE.DirectionalLight(0xfff3e0, 2.4);
 sun.position.set(-6, 14, 5); sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 6; sun.shadow.bias = -0.0005;
+sun.shadow.mapSize.set(768, 768); sun.shadow.radius = 6; sun.shadow.bias = -0.0005;
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 60 });
 scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.38 }));
@@ -164,7 +165,22 @@ function set(mode, heading, alt = 0) {
   renderer.render(scene, camera);
   return true;
 }
+/* Кэш кадров: модель рендерится один раз для каждого угла (шаг 3°) и запоминается картинкой —
+   дальше телефону остаётся только показать готовый кадр, без 3D-рендера в каждом кадре анимации. */
+const STEP = 3, cache = new Map();
+function frame(mode, heading, alt = 0) {
+  const b = ((Math.round(heading / STEP) % (360 / STEP)) + 360 / STEP) % (360 / STEP), a = Math.round(alt * 4);
+  const key = mode + ':' + b + ':' + a;
+  let c = cache.get(key);
+  if (!c) {
+    if (!set(mode, b * STEP, a / 4)) return null;
+    c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+    c.getContext('2d').drawImage(canvas, 0, 0);
+    cache.set(key, c);
+  }
+  return { img: c, rest: heading - b * STEP };
+}
 let ok = true;
 try { renderer.render(scene, camera); } catch (e) { ok = false; }
-window.Vehicle3D = { canvas, set, has: m => ok && !!MAKERS[m], size: SIZE };
+window.Vehicle3D = { canvas, set, frame, has: m => ok && !!MAKERS[m], size: SIZE };
 window.dispatchEvent(new Event('vehicle3d'));
