@@ -430,7 +430,7 @@ function legView(l) {
   if (l === PL.legs[PL.legs.length - 1]) return endView();  // последний участок — сразу весь путь, без второго движения камеры в конце
   const pm = PL.pm, plane = l.mode === 'plane', pitch = plane ? 0 : 50;
   let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
-  const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
+  const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 90, right: 90 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
   return { center: c.center, zoom: c.zoom, pitch, bearing: 0 };
 }
 function endView() {
@@ -502,6 +502,18 @@ function updateTrail(f) {
   const km = PL.phase === 'end' ? tripKm(PL.t) : PL.done.reduce((s, x) => s + (x.km || 0), 0) + (l.km || 0) * f;
   $('#plKm').textContent = `${fmtKm(Math.round(km))} из ${fmtKm(tripKm(PL.t))}`;
 }
+/* подписи точек у края экрана сдвигаем внутрь, чтобы не обрезались */
+function clampLabels() {
+  const pm = PL.pm, W = innerWidth;
+  PL.markers.forEach(mk => {
+    const sp = mk.sp ||= mk.el.querySelector('span');
+    if (!mk.w) mk.w = sp.offsetWidth; if (!mk.w) return;
+    const x = pm.project([mk.s.lon, mk.s.lat]).x, half = mk.w / 2 + 8;
+    const dx = x - half < 0 ? half - x : x + half > W ? W - half - x : 0;
+    const v = Math.round(dx) + 'px 0';
+    if (sp.style.translate !== v) sp.style.translate = v;
+  });
+}
 function arrive() {
   PL.markers.forEach(mk => { if (mk.idx.includes(PL.leg + 1)) { mk.el.classList.remove('next'); mk.el.classList.add('seen', 'pop'); setTimeout(() => mk.el.classList.remove('pop'), 900); } });
 }
@@ -533,6 +545,7 @@ function tick(now) {
       }
     }
   }
+  if (PL.markers.length) clampLabels();
   PL.raf = requestAnimationFrame(tick);
 }
 function stopPlay() {
@@ -595,9 +608,13 @@ function drawRecFrame() {
     const p = pm.project([mk.s.lon, mk.s.lat]);
     g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = ROUTE_COLOR; g.stroke();
     g.font = '700 12px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif';
-    const tw = g.measureText(mk.s.n).width, pop = mk.el.classList.contains('pop');
-    g.fillStyle = pop ? ROUTE_COLOR : 'rgba(14,18,30,.85)'; roundRect(g, p.x - tw / 2 - 9, p.y + 9, tw + 18, 22, 11); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mk.s.n, p.x, p.y + 20.5);
+    // как на экране: длинное название — в две строки, у края сдвигаем внутрь
+    const words = mk.s.n.split(' '), lines = [''];
+    words.forEach(w => { const s = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (g.measureText(s).width > 132 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = s; });
+    const tw = Math.max(...lines.map(s => g.measureText(s).width)), pop = mk.el.classList.contains('pop'), h = 8 + 15 * lines.length;
+    const W = pm.getCanvas().clientWidth, cx = Math.min(Math.max(p.x, tw / 2 + 17), W - tw / 2 - 17);
+    g.fillStyle = pop ? ROUTE_COLOR : 'rgba(14,18,30,.85)'; roundRect(g, cx - tw / 2 - 9, p.y + 9, tw + 18, h, 11); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((s, k) => g.fillText(s, cx, p.y + 9 + 4 + 7.5 + 15 * k));
   });
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
   g.font = '800 24px -apple-system, "SF Pro Display", Helvetica, Arial, sans-serif'; g.fillText(PL.t.name || 'Маршрут', 20, 50);
