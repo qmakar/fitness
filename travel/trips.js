@@ -278,7 +278,9 @@ const fmtLen = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} ми
 function onStyle() {
   const pm = PL.pm;
   pm.getStyle().layers.forEach(ly => {
-    if (ly.type === 'symbol' && ly.layout?.['text-field']) try { pm.setLayoutProperty(ly.id, 'text-field', ['coalesce', ['get', 'name:ru'], ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]); } catch (e) { }
+    // русские названия — только в подписях с названием; таблички с номерами дорог (ref) не трогаем
+    const tf = ly.type === 'symbol' && ly.layout?.['text-field'];
+    if (tf && /name/.test(JSON.stringify(tf)) && !/"ref"|\{ref\}/.test(JSON.stringify(tf))) try { pm.setLayoutProperty(ly.id, 'text-field', ['coalesce', ['get', 'name:ru'], ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]); } catch (e) { }
   });
   const fc = f => ({ type: 'FeatureCollection', features: f });
   ['trip-ahead', 'trip-done', 'trip-cur'].forEach(id => pm.getSource(id) || pm.addSource(id, { type: 'geojson', data: fc([]), lineMetrics: id === 'trip-cur' }));

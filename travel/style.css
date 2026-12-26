@@ -399,7 +399,7 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 .veh2 .vbody img { width: 100%; height: 100%; display: block; }
 
 /* отдельная карта проигрывания и настройки */
-#pmap { position: fixed; inset: 0; z-index: 26; background: #0b1020; }
+#pmap { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: 26; background: #0b1020; }
 body.playing #player { z-index: 31; }
 body.playing .maplibregl-ctrl-attrib { display: none; }
 .pl-sl { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 12.5px; color: var(--dim); }
