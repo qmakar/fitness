@@ -391,3 +391,9 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 
 .veh2.is3d .vbody { filter: none; }
 .veh2.is3d .vbody canvas { display: block; }
+
+/* города на карте маршрута */
+.pmcity { pointer-events: none; font-size: 10.5px; font-weight: 600; color: rgba(205,215,235,.42); letter-spacing: .3px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.pmcity.big { font-size: 12px; color: rgba(220,228,245,.55); }
+.pmcity::before { content: ""; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 2px; }
+.veh2 .vbody img { width: 100%; height: 100%; display: block; }
