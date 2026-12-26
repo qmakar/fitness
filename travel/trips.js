@@ -126,15 +126,22 @@ const pdb = (mode, fn) => PDB.then(db => new Promise((res, rej) => { const tx = 
 const photoGet = id => pdb('readonly', s => s.get(id));
 const photoPut = (id, b) => pdb('readwrite', s => s.put(b, id));
 const photoDel = id => id && pdb('readwrite', s => s.delete(id)).catch(() => { });
-async function shrinkImage(file, max, q) {
-  const bmp = await createImageBitmap(file).catch(() => null) || await new Promise((r, j) => { const im = new Image(); im.onload = () => r(im); im.onerror = j; im.src = URL.createObjectURL(file); });
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+function loadImg(file) {  // запасной путь: обычная картинка (Safari так открывает и HEIC)
+  return new Promise((r, j) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => r(im); im.onerror = () => j(new Error('фото не открывается')); im.src = u; });
+}
+async function shrinkImage(src, max) {
+  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+  const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
 async function addStopPhoto(s, file) {
-  const big = await shrinkImage(file, 1400), small = await shrinkImage(file, 120);
-  const blob = await new Promise(r => big.toBlob(r, 'image/jpeg', 0.85));
+  let src = null;
+  try { src = await createImageBitmap(file); } catch (e) { }
+  if (!src || !src.width) src = await loadImg(file);
+  const big = await shrinkImage(src, 1400), small = await shrinkImage(src, 120);
+  let blob = await new Promise(r => big.toBlob(r, 'image/jpeg', 0.85));
+  if (!blob) blob = await (await fetch(big.toDataURL('image/jpeg', 0.85))).blob();
   const id = 'ph' + uid();
   await photoPut(id, blob);
   photoDel(s.ph); s.ph = id; s.th = small.toDataURL('image/jpeg', 0.7); save();
@@ -194,8 +201,21 @@ function renderEditor(body, t) {
     t.legs[i] = { mode: b.dataset.mode, coords: null, km: 0 }; save(); rebuildLeg(t, i);
   });
   body.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => {
-    const s = t.stops[+b.dataset.ph], inp = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; toast('Сохраняю фото…'); try { await addStopPhoto(s, f); renderTrips(); } catch (e) { toast('Не удалось открыть фото'); } };
+    // iPhone: поле выбора файла должно быть на странице, иначе выбранное фото не доходит до приложения
+    const s = t.stops[+b.dataset.ph];
+    $('#phPick')?.remove();
+    const inp = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', id: 'phPick' });
+    inp.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(inp);
+    let busy = false;
+    const go = async () => {
+      const f = inp.files && inp.files[0]; if (!f || busy) return; busy = true;
+      toast('Сохраняю фото…');
+      try { await addStopPhoto(s, f); toast('📷 Фото добавлено'); renderTrips(); }
+      catch (e) { console.error(e); toast('Не удалось сохранить фото: ' + (e?.message || e)); }
+      inp.remove();
+    };
+    inp.addEventListener('change', go); inp.addEventListener('input', go);
     inp.click();
   });
   body.querySelectorAll('[data-phx]').forEach(b => b.onclick = () => { const s = t.stops[+b.dataset.phx]; photoDel(s.ph); delete s.ph; delete s.th; save(); renderTrips(); });
@@ -289,7 +309,15 @@ async function playTrip(t) {
   const pm = new maplibregl.Map({ container: box, style: MAP_STYLES[P.style].url, center: legs[0].coords[0], zoom: 4, attributionControl: false, maxTileCacheSize: 4000, maxTileCacheZoomLevels: 80, fadeDuration: 0, canvasContextAttributes: { antialias: true }, dragRotate: false, pitchWithRotate: false, maxPitch: 70 });
   PL = { t, legs, pm, leg: 0, phase: 'load', clock: 0, paused: false, last: performance.now(), markers: [], done: [], head: 0, P, photos: {}, hold: 0 };
   const me = PL;  // фото точек заранее: ссылка для экрана и картинка для видео
-  t.stops.forEach((s, i) => s.ph && photoGet(s.ph).then(b => { if (!b || PL !== me) return; const url = URL.createObjectURL(b), img = new Image(); img.src = url; PL.photos[i] = { url, img }; }).catch(() => { }));
+  // все фото загружаются до старта (вместе с картой); если файла нет — берём миниатюру
+  PL.photoLoad = Promise.all(t.stops.map(async (s, i) => {
+    if (!s.ph && !s.th) return;
+    let url = null, own = false;
+    try { const b = s.ph && await photoGet(s.ph); if (b) { url = URL.createObjectURL(b); own = true; } } catch (e) { }
+    if (!url) url = s.th; if (!url) return;
+    const img = new Image(); img.src = url; try { await img.decode(); } catch (e) { }
+    if (PL === me) PL.photos[i] = { url, img, own }; else if (own) URL.revokeObjectURL(url);
+  }));
   setDurations();
   buildPanel();
   pm.on('style.load', () => { if (PL?.pm === pm) onStyle(); });
@@ -328,7 +356,7 @@ function onStyle() {
   PL.legs.forEach((l, i) => pm.addLayer({ id: 'trip-case-' + i, type: 'line', source: 'trip-leg-' + i, layout: lay, paint: { 'line-width': 7, 'line-gradient': g0 } }));
   PL.legs.forEach((l, i) => pm.addLayer({ id: 'trip-line-' + i, type: 'line', source: 'trip-leg-' + i, layout: lay, paint: { 'line-width': 4, 'line-gradient': g0 } }));
   if (!PL.markers.length) makeMarkers();
-  if (PL.phase === 'load') { const me = PL; preloadMap().then(ok => { if (ok && PL === me) { PL.phase = 'move'; goLeg(PL.leg, true); } }); }
+  if (PL.phase === 'load') { const me = PL; Promise.all([preloadMap(), PL.photoLoad]).then(([ok]) => { if (ok && PL === me) { PL.phase = 'move'; goLeg(PL.leg, true); if (PL.leg === 0) showPhoto(0); } }); }
   else { startLeg(true); }
 }
 function makeMarkers() {
@@ -382,7 +410,7 @@ function buildPanel() {
     goLeg(i, true);
   };
 }
-function restart() { goLeg(0, true); PL.paused = false; $('#plPP').textContent = '⏸'; }
+function restart() { goLeg(0, true); PL.paused = false; $('#plPP').textContent = '⏸'; showPhoto(0); }
 function goLeg(i, jump) {
   if (PL.phase === 'load') return;  // карта ещё загружается
   PL.leg = i; PL.done = PL.legs.slice(0, i); PL.phase = 'move';
@@ -612,7 +640,7 @@ function stopPlay() {
   if (PL.rec) stopRec(true);
   cancelAnimationFrame(PL.raf);
   try { PL.pm.remove(); } catch (e) { }
-  Object.values(PL.photos || {}).forEach(p => URL.revokeObjectURL(p.url));
+  Object.values(PL.photos || {}).forEach(p => p.own && URL.revokeObjectURL(p.url));
   $('#pmap')?.remove(); $('#player')?.remove(); $('#plPhoto')?.remove(); document.body.classList.remove('playing');
   PL = null;
 }
