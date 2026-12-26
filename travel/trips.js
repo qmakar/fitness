@@ -426,6 +426,7 @@ function startLeg(jump) {
 }
 /* камера: участок целиком; по земле — с наклоном, перелёт — сверху; переход плавный и начинается сразу */
 function legView(l) {
+  if (l === PL.legs[PL.legs.length - 1]) return endView();  // последний участок — сразу весь путь, без второго движения камеры в конце
   const pm = PL.pm, plane = l.mode === 'plane', pitch = plane ? 0 : 50;
   let w = 1e9, s = 90, e = -1e9, n = -90; l.coords.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
   const c = pm.cameraForBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: plane ? 6 : 12.5, pitch }) || { center: l.coords[0], zoom: 8 };
@@ -510,7 +511,7 @@ function tick(now) {
     PL.vpos = q.p; PL.alt = l.mode === 'plane' ? Math.sin(Math.PI * f) : 0;
     { // транспорт у края экрана — камера мягко догоняет, чтобы он не пропадал
       const p = PL.pm.project(q.p), W = innerWidth, H = innerHeight;
-      if ((p.x < 30 || p.x > W - 30 || p.y < 60 || p.y > H - 340) && !PL.pm.isMoving()) PL.pm.easeTo({ center: q.p, duration: 700, essential: true });
+      if (l !== PL.legs[PL.legs.length - 1] && (p.x < 30 || p.x > W - 30 || p.y < 60 || p.y > H - 340) && !PL.pm.isMoving()) PL.pm.easeTo({ center: q.p, duration: 700, essential: true });
     }
     if (PL.is3d) showFrame(l.mode, PL.head, PL.alt); else placeIcon(l, f, dt, hh ? hh.dx : 0);
     updateTrail(f);
@@ -520,7 +521,6 @@ function tick(now) {
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
         $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')} · ${fmtKm(tripKm(PL.t))}`;
-        PL.pm.easeTo({ ...endView(), duration: 1500 });
         if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200);
       }
     }

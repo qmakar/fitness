@@ -15,8 +15,8 @@ renderer.setPixelRatio(DPR);
 renderer.setSize(SIZE, SIZE, false);
 canvas.style.width = canvas.style.height = SIZE + 'px';
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMapping = THREE.NeutralToneMapping || THREE.ACESFilmicToneMapping;  // нейтральная обработка — цвета не выцветают
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -35,7 +35,7 @@ ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 400);
 
 /* ---------- материалы ---------- */
-const paint = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.7, ...o });
+const paint = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.1, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.35, ...o });
 const M = {
   white: paint(0xf2f4f7, { metalness: 0.1 }),
   glass: new THREE.MeshPhysicalMaterial({ color: 0x0f1724, metalness: 0.3, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.6 }),
@@ -60,7 +60,7 @@ function wheels(grp, r, w, x, y, zs) { zs.forEach(z => [-1, 1].forEach(s => grp.
 /* ---------- модели (нос смотрит на -Z) ---------- */
 function makeBus() {
   const g = new THREE.Group(), L = 11, W = 2.5;
-  const body = paint(0xff9a1f);
+  const body = paint(0xff7a00);
   g.add(at(rbox(W, 2.45, L, 0.38, body), 0, 1.72, 0));
   g.add(at(rbox(W + 0.03, 0.5, L + 0.03, 0.2, M.white), 0, 0.78, 0));
   g.add(at(rbox(W - 0.35, 0.08, L - 1.2, 0.04, M.white), 0, 2.97, 0));

@@ -390,6 +390,8 @@ body.playing #hud, body.playing #viewSeg, body.playing #fab, body.playing #btnLo
 .pl-b.recording { background: #ff3b3b; color: #fff; animation: pulse2 1.2s infinite; }
 
 .veh2.is3d .vbody { filter: none; }
+/* транспорт ярче и заметнее на любой карте: насыщенность + тонкий тёмный контур + тень */
+.veh2.is3d .vbody canvas { filter: saturate(1.35) contrast(1.08) drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 0 1px rgba(0,0,0,.6)) drop-shadow(0 6px 6px rgba(0,0,0,.45)); }
 .veh2.is3d .vbody canvas { display: block; }
 
 /* города на карте маршрута */
