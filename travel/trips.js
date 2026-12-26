@@ -234,7 +234,7 @@ function chaikin(cs, n) {  // скругляем углы дороги, чтоб
 }
 const legWeight = l => { const k = Math.log10((l.km || 1) + 1); return l.mode === 'plane' ? 1.6 + 0.5 * k : 0.9 + 0.75 * k; };
 const lerpAng = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
-const pset = () => ({ len: 15, size: 1, style: 'dark', ...(S.settings.trip || {}) });
+const pset = () => ({ speed: 1, size: 1, style: 'dark', ...(S.settings.trip || {}) });
 function savePset(p) { S.settings.trip = p; save(); }
 
 async function playTrip(t) {
@@ -264,7 +264,8 @@ async function playTrip(t) {
   pm.on('style.load', () => { if (PL?.pm === pm) onStyle(); });
   PL.raf = requestAnimationFrame(tick);
 }
-function setDurations() { const W = PL.legs.reduce((s, l) => s + legWeight(l), 0); PL.legs.forEach(l => l.dur = PL.P.len * legWeight(l) / W); }
+function setDurations() { PL.legs.forEach(l => l.dur = 0.6 * legWeight(l) / PL.P.speed); PL.total = PL.legs.reduce((s, l) => s + l.dur, 0); }
+const fmtLen = s => s < 60 ? `${Math.round(s)} с` : `${Math.floor(s / 60)} мин ${Math.round(s % 60)} с`;
 /* после загрузки стиля: подписи по-русски, слои маршрута, точки, транспорт */
 function onStyle() {
   const pm = PL.pm;
@@ -274,7 +275,6 @@ function onStyle() {
   const fc = f => ({ type: 'FeatureCollection', features: f });
   ['trip-ahead', 'trip-done', 'trip-cur'].forEach(id => pm.getSource(id) || pm.addSource(id, { type: 'geojson', data: fc([]), lineMetrics: id === 'trip-cur' }));
   const lay = { 'line-join': 'round', 'line-cap': 'round' };
-  pm.addLayer({ id: 'trip-ahead', type: 'line', source: 'trip-ahead', layout: lay, paint: { 'line-color': ROUTE_COLOR, 'line-width': 2.5, 'line-opacity': 0.75, 'line-dasharray': [1.2, 1.8] } });
   pm.addLayer({ id: 'trip-done-case', type: 'line', source: 'trip-done', layout: lay, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.55 } });
   pm.addLayer({ id: 'trip-done', type: 'line', source: 'trip-done', layout: lay, paint: { 'line-color': ROUTE_COLOR, 'line-width': 4 } });
   const g0 = ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'];
@@ -302,7 +302,8 @@ function buildPanel() {
   panel.innerHTML = `<div class="pl-top"><div class="pl-t">${esc(PL.t.name || 'Маршрут')}</div><button class="sh-x" id="plX"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="pl-leg" id="plLeg"></div>
     <div class="pl-bar" id="plBar"><i id="plFill"></i></div>
-    <div class="pl-sl"><span>Длина ролика</span><input type="range" id="plLen" min="6" max="45" step="1" value="${P.len}"><b id="plLenV">${P.len} с</b></div>
+    <div class="pl-sl"><span>Скорость</span><input type="range" id="plSpd" min="0.5" max="3" step="0.25" value="${P.speed}"><b id="plSpdV">×${P.speed}</b></div>
+    <div class="pl-len" id="plLen"></div>
     <div class="pl-sl"><span>Размер транспорта</span><input type="range" id="plSize" min="0.6" max="1.8" step="0.05" value="${P.size}"><b id="plSizeV">${P.size.toFixed(2)}</b></div>
     <div class="pl-ctl"><button id="plRe" class="pl-b">⏮</button><button id="plPP" class="pl-b big">⏸</button><button id="plMap" class="pl-b">${MAP_STYLES[P.style].n}</button><button id="plRec" class="pl-b" title="Записать видео">🎬</button><div class="pl-km" id="plKm"></div></div>
     <div class="pl-attr">© OpenFreeMap · © OpenStreetMap · маршруты OSRM</div>`;
@@ -310,13 +311,15 @@ function buildPanel() {
   $('#plX').onclick = () => stopPlay();
   $('#plPP').onclick = () => { if (PL.phase === 'end') return restart(); PL.paused = !PL.paused; $('#plPP').textContent = PL.paused ? '▶' : '⏸'; };
   $('#plRe').onclick = restart;
-  $('#plLen').oninput = e => { P.len = +e.target.value; $('#plLenV').textContent = P.len + ' с'; savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; };
+  const showLen = () => { $('#plLen').textContent = `Длина ролика: ${fmtLen(PL.total)}`; };
+  $('#plSpd').oninput = e => { P.speed = +e.target.value; $('#plSpdV').textContent = '×' + P.speed; savePset(P); const f = PL.legs[PL.leg].dur ? PL.clock / PL.legs[PL.leg].dur : 0; setDurations(); PL.clock = f * PL.legs[PL.leg].dur; showLen(); };
+  showLen();
   $('#plSize').oninput = e => { P.size = +e.target.value; $('#plSizeV').textContent = P.size.toFixed(2); savePset(P); if (PL.vehEl) sizeVeh(); };
   $('#plMap').onclick = () => { P.style = P.style === 'dark' ? 'bright' : 'dark'; savePset(P); $('#plMap').textContent = MAP_STYLES[P.style].n; PL.pm.setStyle(MAP_STYLES[P.style].url); };
   $('#plRec').onclick = () => PL.rec ? stopRec(false) : startRec();
   $('#plBar').onclick = e => {
     const r = $('#plBar').getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
-    let acc = 0, i = 0; for (; i < PL.legs.length - 1; i++) { if (acc + PL.legs[i].dur > f * PL.P.len) break; acc += PL.legs[i].dur; }
+    let acc = 0, i = 0; for (; i < PL.legs.length - 1; i++) { if (acc + PL.legs[i].dur > f * PL.total) break; acc += PL.legs[i].dur; }
     goLeg(i, true);
   };
 }
@@ -368,7 +371,6 @@ function startLeg(jump) {
   const fc = f => ({ type: 'FeatureCollection', features: f }), ln = c => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } });
   pm.getSource('trip-cur').setData(fc([ln(l.coords)]));
   pm.getSource('trip-done').setData(fc(PL.done.map(d => ln(d.coords))));
-  pm.getSource('trip-ahead').setData(fc(PL.legs.slice(PL.leg).map(d => ln(d.coords))));
   PL.markers.forEach(mk => { if (mk.idx.includes(PL.leg + 1) && !mk.el.classList.contains('seen')) mk.el.classList.add('next'); });
   $('#plLeg').innerHTML = `<span class="pl-e">${MODES[l.mode].e}</span> ${esc(a.n)} → ${esc(b.n)} <span class="pl-d">${fmtKm(l.km || 0)}</span>`;
   const vb = PL.vehEl.querySelector('.vbody');
@@ -407,7 +409,7 @@ function updateTrail(f) {
   if (f > 0) { const q = posAt(l, f); mp = (l.mcum[q.i - 1] + (l.mcum[q.i] - l.mcum[q.i - 1]) * q.t) / l.mlen; }
   const g = c => mp <= 0 ? ['step', ['line-progress'], 'rgba(0,0,0,0)', 0.5, 'rgba(0,0,0,0)'] : mp >= 0.9999 ? ['step', ['line-progress'], c, 0.5, c] : ['step', ['line-progress'], c, mp, 'rgba(0,0,0,0)'];
   if (pm.getLayer('trip-cur')) { pm.setPaintProperty('trip-cur', 'line-gradient', g(ROUTE_COLOR)); pm.setPaintProperty('trip-cur-case', 'line-gradient', g('rgba(255,255,255,0.55)')); }
-  const tot = PL.P.len, done = PL.legs.slice(0, PL.leg).reduce((s, x) => s + x.dur, 0) + l.dur * f;
+  const tot = PL.total, done = PL.legs.slice(0, PL.leg).reduce((s, x) => s + x.dur, 0) + l.dur * f;
   $('#plFill').style.width = (PL.phase === 'end' ? 100 : done / tot * 100) + '%';
   const km = PL.done.reduce((s, x) => s + (x.km || 0), 0) + (l.km || 0) * f;
   $('#plKm').textContent = `${fmtKm(Math.round(km))} из ${fmtKm(tripKm(PL.t))}`;
@@ -435,7 +437,6 @@ function tick(now) {
       else {
         PL.phase = 'end'; updateTrail(1); $('#plPP').textContent = '↻';
         $('#plLeg').innerHTML = `🏁 Конец пути · ${pl(PL.t.stops.length, 'точка', 'точки', 'точек')} · ${fmtKm(tripKm(PL.t))}`;
-        PL.pm.getSource('trip-ahead').setData({ type: 'FeatureCollection', features: [] });
         const all = PL.legs.flatMap(z => z.coords); let w = 1e9, s = 90, e = -1e9, n = -90; all.forEach(([a, b]) => { w = Math.min(w, a); e = Math.max(e, a); s = Math.min(s, b); n = Math.max(n, b); });
         PL.pm.fitBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 330, left: 50, right: 50 }, maxZoom: 7, pitch: 0, duration: 1500 });
         if (PL.rec) setTimeout(() => PL && PL.rec && stopRec(false), 2200);
