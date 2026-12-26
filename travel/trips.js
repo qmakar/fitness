@@ -107,7 +107,7 @@ function tripStatsHtml() {
 }
 function jordanExample() {
   const P = (n, lat, lon) => ({ n, lat, lon, c: countryAt(lon, lat) });
-  const stops = [P('Москва', 55.7558, 37.6173), P('Акаба', 29.532, 35.0063), P('Амман', 31.9539, 35.9106), P('Мадаба', 31.716, 35.7939),
+  const stops = [P('Москва', 55.7558, 37.6173), P('Акаба', 29.532, 35.0063), P('Амман', 31.9539, 35.9106), P('Мадаба — мозаичная карта VI века', 31.716, 35.7939),
     P('Гора Нево (гора Моисея)', 31.7676, 35.7255), P('Вифания — место крещения Иисуса', 31.837, 35.55), P('Мёртвое море', 31.7183, 35.588), P('Амман', 31.9539, 35.9106),
     P('Джераш', 32.2808, 35.8993), P('Амман', 31.9539, 35.9106), P('Петра', 30.3285, 35.4444), P('Вади-Рам', 29.5764, 35.421), P('Акаба', 29.532, 35.0063), P('Москва', 55.7558, 37.6173)];
   const modes = ['plane', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'bus', 'plane'];
@@ -633,7 +633,7 @@ function drawRecFrame() {
   let ch = false;
   (S.trips || []).forEach(t => {
     for (let i = 1; i < t.stops.length - 1; i++) {
-      if (t.stops[i].n.startsWith('Гора Нево') && t.stops[i + 1].n === 'Мадаба') {
+      if (t.stops[i].n.startsWith('Гора Нево') && t.stops[i + 1].n.startsWith('Мадаба')) {
         [t.stops[i], t.stops[i + 1]] = [t.stops[i + 1], t.stops[i]];
         [i - 1, i, i + 1].forEach(k => { if (t.legs[k]) t.legs[k] = { mode: t.legs[k].mode, coords: null, km: 0 }; });
         ch = true; setTimeout(() => [i - 1, i, i + 1].forEach(k => t.legs[k] && rebuildLeg(t, k)), 600);
@@ -658,3 +658,10 @@ function drawRecFrame() {
   if (ch) save();
 })();
 
+
+/* подпись к Мадабе: мозаичная карта Святой земли (VI век) — один раз, только если точка называется просто «Мадаба» */
+(function nameMadaba() {
+  if (S.settings.madabaName) return;
+  (S.trips || []).forEach(t => t.stops.forEach(s => { if (s.n === 'Мадаба') s.n = 'Мадаба — мозаичная карта VI века'; }));
+  S.settings.madabaName = 1; save();
+})();
