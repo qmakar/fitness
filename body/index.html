@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#10131c);--ink:light-dark(#151a2b,#eef0f6);--mute:light-dark(#596075,#a3a9bb);
@@ -23,8 +23,9 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:120px;scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Unbounded,Onest,sans-serif;line-height:1.1;margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,'Playfair Display',Georgia,serif;font-weight:400;letter-spacing:-.01em;line-height:1.1;margin:0}
+h1,h2{font-weight:300;letter-spacing:-.02em}
 h2{font-size:clamp(26px,4vw,40px)}
 h3{font-size:18px}
 p{margin:0}
@@ -34,7 +35,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .hdr{position:sticky;top:0;z-index:6;background:var(--stage);color:#fff}
 .hdr .wrap{display:flex;align-items:center;gap:16px;min-height:60px;flex-wrap:wrap}
-.logo{font-family:Unbounded,sans-serif;font-weight:700;font-size:19px;text-decoration:none;white-space:nowrap}
+.logo{font-family:Fraunces,'Playfair Display',Georgia,serif;font-weight:500;font-size:22px;text-decoration:none;white-space:nowrap}
 .menu{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
 .menu a{flex:none;text-decoration:none;color:var(--soft);padding:10px 12px;border-radius:10px;white-space:nowrap;font-weight:600;font-size:15px}
 .menu a:hover{color:#fff;background:rgba(255,255,255,.08)}
@@ -69,7 +70,7 @@ path.sel{stroke:#fff;stroke-width:5}
 .steps span{flex:1;font-size:13px;font-weight:600;color:var(--mute);border-top:4px solid var(--line);padding-top:6px}
 .steps span.on{color:var(--ink);border-color:var(--acc)}
 .steps span.done{border-color:var(--acc2)}
-.big{font-family:Unbounded,sans-serif;font-size:22px;line-height:1.2}
+.big{font-family:Fraunces,'Playfair Display',Georgia,serif;font-size:22px;line-height:1.2}
 .mute{color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:2px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px}
@@ -89,7 +90,7 @@ path.sel{stroke:#fff;stroke-width:5}
 .mark .t{flex:1}
 .x{border:0;background:none;min-width:44px;height:44px;border-radius:12px;font-size:15px;color:var(--mute);font-weight:600}
 .x:hover{background:var(--line)}
-textarea,select{width:100%;font:16px/1.4 Onest,sans-serif;border:2px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink)}
+textarea,select{width:100%;font:16px/1.4 Inter,sans-serif;border:2px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink)}
 textarea{resize:vertical;min-height:60px}
 select{min-height:44px;width:auto}
 .mbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;background:var(--acc);color:#fff;border:0;border-radius:16px;min-height:56px;font-weight:700;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
@@ -115,7 +116,7 @@ section.s .wrap>header{display:flex;flex-direction:column;gap:8px;margin-bottom:
 .pair p{text-align:center;color:var(--soft);font-size:13px}
 .legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
 .legend div{width:120px;height:10px;border-radius:5px;background:linear-gradient(90deg,#45527a,#ffcf7a,#ff6b4a,#d92d5c)}
-.finding{font-family:Unbounded,sans-serif;font-size:clamp(22px,3vw,30px);line-height:1.2}
+.finding{font-family:Fraunces,'Playfair Display',Georgia,serif;font-size:clamp(22px,3vw,30px);line-height:1.2}
 .bars{display:flex;flex-direction:column;gap:4px}
 .bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:10px;align-items:center;border:0;background:none;padding:6px 4px;border-radius:10px;text-align:start;min-height:44px}
 .bar:hover{background:var(--line)}
@@ -145,7 +146,7 @@ ul.l{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4
 .player h3{font-size:20px}
 .circle{width:min(60vw,280px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;position:relative}
 .circle .c{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,var(--acc2),var(--acc));transform:scale(.55);transition-property:transform;transition-timing-function:ease-in-out;opacity:.9}
-.circle b{position:relative;font-family:Unbounded,sans-serif;font-size:44px}
+.circle b{position:relative;font-family:Fraunces,'Playfair Display',Georgia,serif;font-size:44px}
 .stxt{font-size:clamp(20px,3.5vw,28px);line-height:1.3;text-align:center;max-width:640px;min-height:3.9em;display:grid;place-items:center}
 .prog{width:100%;max-width:640px;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
 .prog div{height:100%;background:var(--acc2);transition:width .3s}

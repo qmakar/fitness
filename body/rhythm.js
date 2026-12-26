@@ -115,7 +115,7 @@ const css = `
 .rgame{position:fixed;inset:0;z-index:10;background:#141a30;color:#fff;display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none}
 .rgame[hidden]{display:none}
 .rgame .rtop{display:flex;align-items:center;gap:12px;padding:12px 16px 6px;max-width:760px;width:100%;margin:0 auto}
-.rgame .rtop b{font-family:Unbounded,sans-serif;font-size:16px;flex:1}
+.rgame .rtop b{font-family:Fraunces,Georgia,serif;font-size:16px;flex:1}
 .rgame .rbar{max-width:760px;width:calc(100% - 32px);margin:0 auto;height:10px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden}
 .rgame .rbar div{height:100%;width:0;background:linear-gradient(90deg,#5cc8ff,#ff6b4a);transition:width .2s}
 .rgame .rinfo{display:flex;justify-content:space-between;max-width:760px;width:calc(100% - 32px);margin:6px auto 0;font-weight:700;font-size:14px;color:#c4cbe3}
@@ -125,7 +125,7 @@ const css = `
 .rgame .rprog span{flex:none;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.06)}
 .rgame .rprog span.on{background:#fff;color:#151a2b}.rgame .rprog span.done{color:#5f6886;text-decoration:line-through}
 .rgame .rnext{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#fff;color:#151a2b;border-radius:20px;padding:14px 20px;text-align:center;width:min(90vw,420px);box-shadow:0 10px 40px rgba(0,0,0,.4);pointer-events:none;z-index:2}
-.rgame .rnext b{display:block;font-family:Unbounded,sans-serif;font-size:24px;margin:2px 0}
+.rgame .rnext b{display:block;font-family:Fraunces,Georgia,serif;font-size:24px;margin:2px 0}
 .rgame .rnext small{color:#596075;font-size:14px}
 #rhythmApp .seg2{display:inline-flex;background:var(--card);border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap}
 #rhythmApp .seg2 button{border:0;background:none;border-radius:10px;padding:10px 14px;min-height:44px;font-weight:700}
@@ -149,9 +149,9 @@ const css = `
 .rgame .rend h2{font-size:26px}
 .rgame .rstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .rgame .rstats div{background:rgba(255,255,255,.07);border-radius:14px;padding:10px}
-.rgame .rstats b{display:block;font-family:Unbounded,sans-serif;font-size:22px}
+.rgame .rstats b{display:block;font-family:Fraunces,Georgia,serif;font-size:22px}
 .rgame .rstats small{color:#c4cbe3}
-.rgame .rcount{position:absolute;left:0;right:0;top:40%;text-align:center;font-family:Unbounded,sans-serif;font-size:64px;pointer-events:none}
+.rgame .rcount{position:absolute;left:0;right:0;top:40%;text-align:center;font-family:Fraunces,Georgia,serif;font-size:64px;pointer-events:none}
 `;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 
@@ -589,7 +589,7 @@ function loop(){
     const y = hy-(n.t-t)/ap*hy, ye = hy-(end-t)/ap*hy;
     if(n.d){ const top=Math.max(-20,ye), bot=n.judged&&n.judged!=='miss'&&!n.early?Math.min(y,hy):y;
       if(bot>top){cx.fillStyle=hexA(ln.c,n.early||n.judged==='miss'?.18:.42); rr(x+8,top,w-16,bot-top,14); cx.fill();
-        cx.fillStyle='rgba(255,255,255,.9)'; cx.font='700 14px Onest,sans-serif'; if(bot-top>40) cx.fillText(n.holding?'Держи!':'Держи',x+w/2,Math.max(top+20,Math.min(bot-24,hy-60)));} }
+        cx.fillStyle='rgba(255,255,255,.9)'; cx.font='700 14px Inter,sans-serif'; if(bot-top>40) cx.fillText(n.holding?'Держи!':'Держи',x+w/2,Math.max(top+20,Math.min(bot-24,hy-60)));} }
     if(n.judged && n.judged!=='miss') continue;
     const a = n.judged==='miss'?.3:1, pr=n.pair, joined = pr && (!pr.judged||pr.judged==='miss') ;
     cx.globalAlpha=a;
@@ -604,7 +604,7 @@ function loop(){
       cx.fillStyle='rgba(255,255,255,.35)'; rr(x+6,y-13,w-12,8,4); cx.fill();
       if(joined){                                          // дальние дорожки: перемычка между плитками
         if(n.lead){ const x2=pr.l*lw+14; cx.fillStyle='rgba(255,255,255,.55)'; cx.fillRect(x+w,y-4,x2-x-w,8);
-          const txt=nm.both[[n.l,pr.l].join(',')]||'Вместе'; cx.font='800 14px Onest,sans-serif'; const tw=cx.measureText(txt).width+18, mx=(x+w+x2)/2;
+          const txt=nm.both[[n.l,pr.l].join(',')]||'Вместе'; cx.font='800 14px Inter,sans-serif'; const tw=cx.measureText(txt).width+18, mx=(x+w+x2)/2;
           cx.fillStyle='#fff'; rr(mx-tw/2,y-14,tw,28,14); cx.fill(); cx.fillStyle='#151a2b'; cx.fillText(txt,mx,y+1); }
       }else label(ln.s,x+w/2,y+2,w-10);
     }
@@ -614,10 +614,10 @@ function loop(){
   if(G.msg && t-G.msg.t<.5){
     const k=G.msg.k, txt={perfect:'Точно!',good:'Хорошо',miss:'Мимо',early:'Рано отпустил(а)'}[k];
     cx.globalAlpha=1-(t-G.msg.t)/.5; cx.fillStyle={perfect:'#4fd1a5',good:'#ffb35c',miss:'#9aa6c7',early:'#ff8a8a'}[k];
-    cx.font='800 26px Unbounded,sans-serif'; cx.fillText(txt,W/2,hy-110-(t-G.msg.t)*40); cx.globalAlpha=1;
+    cx.font='600 28px Fraunces,Georgia,serif'; cx.fillText(txt,W/2,hy-110-(t-G.msg.t)*40); cx.globalAlpha=1;
   }
 }
-function label(txt,x,y,max){let f=16;cx.font=`800 ${f}px Onest,sans-serif`;while(f>11&&cx.measureText(txt).width>max){f--;cx.font=`800 ${f}px Onest,sans-serif`}cx.fillStyle='#151a2b';cx.fillText(txt,x,y)}
+function label(txt,x,y,max){let f=16;cx.font=`800 ${f}px Inter,sans-serif`;while(f>11&&cx.measureText(txt).width>max){f--;cx.font=`800 ${f}px Inter,sans-serif`}cx.fillStyle='#151a2b';cx.fillText(txt,x,y)}
 function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${Math.max(0,Math.min(1,a))})`}
 function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
 
@@ -691,13 +691,13 @@ function prev(ts){
   px.clearRect(0,0,W,H);
   m.lanes.forEach((ln,i)=>{const x=x0+i*lw;px.fillStyle=hexA(ln.c,.08);px.fillRect(x+4,0,lw-8,H);
     px.strokeStyle=hexA(ln.c,.7);px.lineWidth=3;prr(x+10,hy-18,lw-20,36,14);px.stroke();
-    px.fillStyle='rgba(255,255,255,.8)';px.font='600 13px Onest,sans-serif';px.textAlign='center';px.fillText(ln.n,x+lw/2,hy+40)});
+    px.fillStyle='rgba(255,255,255,.8)';px.font='600 13px Inter,sans-serif';px.textAlign='center';px.fillText(ln.n,x+lw/2,hy+40)});
   for(let b=Math.floor(t/beat)-1;b*beat<t+ap;b++){
     const l=((b*7)%5+b)%nl, y=hy-(b*beat-t)/ap*hy; if(y>hy+20||y<-20) continue;
     if(b%3===0&&nl===2){const g2=px.createLinearGradient(x0,0,x0+lw*2,0);g2.addColorStop(0,m.lanes[0].c);g2.addColorStop(1,m.lanes[1].c);px.fillStyle=g2;prr(x0+14,y-15,lw*2-28,30,13);px.fill()}
     else{const x=x0+l*lw;px.fillStyle=m.lanes[l].c;prr(x+14,y-14,lw-28,28,12);px.fill()}
   }
-  px.fillStyle='#fff';px.font='700 15px Unbounded,sans-serif';px.textAlign='center';
+  px.fillStyle='#fff';px.font='700 15px Fraunces,Georgia,serif';px.textAlign='center';
   px.fillText(`${pvBpm} ударов в минуту`,W/2,28);
 }
 function prr(x,y,w,h,r){px.beginPath();px.moveTo(x+r,y);px.arcTo(x+w,y,x+w,y+h,r);px.arcTo(x+w,y+h,x,y+h,r);px.arcTo(x,y+h,x,y,r);px.arcTo(x,y,x+w,y,r);px.closePath()}
