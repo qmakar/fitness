@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта тела</title>
+<meta name="claude:search" content="Карта тела: сайт с силуэтом человека, где отмечаешь, где и что чувствуется (сжатие, тепло, пустота), и читаешь простыми словами, что это может значить. Со временем видна тепловая карта напряжения. Есть справочник зон и ощущений, упражнения с таймером и ритм-разминка: плитки падают под музыку, а нужная часть тела подсвечивается. Похоже на дневник ощущений и ритм-игру.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Карта тела">
+<meta name="theme-color" content="#1e2742">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10131c);--ink:light-dark(#151a2b,#eef0f6);--mute:light-dark(#596075,#a3a9bb);
+--line:light-dark(#e3e6ee,#283044);--card:light-dark(#f3f4f8,#181d2a);
+--stage:#1e2742;--body:#45527a;--bodyhi:#5b6a96;--edge:#9aa8d0;--soft:#c4cbe3;
+--acc:#ff6b4a;--acc2:#ffb35c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:120px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Unbounded,Onest,sans-serif;line-height:1.1;margin:0}
+h2{font-size:clamp(26px,4vw,40px)}
+h3{font-size:18px}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.hdr{position:sticky;top:0;z-index:6;background:var(--stage);color:#fff}
+.hdr .wrap{display:flex;align-items:center;gap:16px;min-height:60px;flex-wrap:wrap}
+.logo{font-family:Unbounded,sans-serif;font-weight:700;font-size:19px;text-decoration:none;white-space:nowrap}
+.menu{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+.menu a{flex:none;text-decoration:none;color:var(--soft);padding:10px 12px;border-radius:10px;white-space:nowrap;font-weight:600;font-size:15px}
+.menu a:hover{color:#fff;background:rgba(255,255,255,.08)}
+@media(max-width:700px){.hdr .wrap{gap:0;padding-top:8px}.menu{flex-basis:100%;margin:0 -8px}}
+.tool{background:var(--stage);color:#fff}
+.tool .wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding-bottom:28px}
+@media(min-width:900px){.tool .wrap{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:32px;align-items:start}}
+.intro{padding:24px 0 8px}
+.intro h1{font-size:clamp(30px,5vw,50px)}
+.intro p{color:var(--soft);margin-top:10px;max-width:34em}
+.stage{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px;position:relative}
+.seg{display:inline-flex;background:rgba(255,255,255,.08);border-radius:999px;padding:3px}
+.seg button{flex:none;border:0;background:none;color:var(--soft);padding:8px 14px;min-height:40px;border-radius:999px;font-size:14px;font-weight:600}
+.seg button[aria-pressed=true]{background:#fff;color:var(--stage)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.fig{width:100%;max-width:360px;height:min(62vh,600px);touch-action:manipulation;position:relative}
+.fig svg{width:100%;height:100%;display:block}
+path.z{fill:var(--body);stroke:var(--stage);stroke-width:1.5;transition:fill .15s;cursor:pointer}
+path.z:hover{fill:var(--bodyhi)}
+path.sel{stroke:#fff;stroke-width:5}
+.halo path{fill:var(--edge);stroke:var(--edge);stroke-width:4;vector-effect:non-scaling-stroke;opacity:.6;pointer-events:none}
+.hair{fill:#2f3a5c;pointer-events:none}
+.ol{fill:none;stroke:var(--edge);stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none;opacity:.6}
+.dot{fill:var(--acc);stroke:#fff;stroke-width:4;pointer-events:none}
+.pulse{fill:none;stroke:var(--acc2);stroke-width:4;pointer-events:none;animation:pl 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pl{from{opacity:1;transform:scale(.6)}to{opacity:0;transform:scale(1.6)}}
+.tip{position:absolute;left:50%;transform:translateX(-50%);top:30%;background:var(--acc2);color:#151a2b;font-weight:700;font-size:14px;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
+.panel{background:var(--bg);color:var(--ink);border-radius:24px;padding:22px 18px;margin-top:16px;display:flex;flex-direction:column;gap:18px}
+@media(min-width:900px){.intro h1{font-size:clamp(30px,3.4vw,44px)}.tool .fig{height:clamp(420px,calc(100vh - 330px),640px)}.panel{margin-top:24px;position:sticky;top:76px;max-height:calc(100vh - 90px);overflow:auto}}
+.steps{display:flex;gap:6px}
+.steps span{flex:1;font-size:13px;font-weight:600;color:var(--mute);border-top:4px solid var(--line);padding-top:6px}
+.steps span.on{color:var(--ink);border-color:var(--acc)}
+.steps span.done{border-color:var(--acc2)}
+.big{font-family:Unbounded,sans-serif;font-size:22px;line-height:1.2}
+.mute{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:44px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px}
+.chip i,.dotc{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.chip[aria-pressed=true]::after{content:"✓";font-weight:700}
+.box{background:var(--card);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.explain{display:flex;flex-direction:column;gap:8px}
+.explain div{background:var(--card);border-radius:12px;padding:10px 12px;font-size:15px}
+.link{border:0;background:none;padding:0;color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:32px;text-align:start}
+.btn{border:0;background:var(--acc);color:#fff;border-radius:14px;padding:12px 20px;min-height:48px;font-weight:700;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ghost{background:none;color:var(--ink);border:2px solid var(--line)}
+.btn.sm{min-height:40px;padding:8px 14px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mark{display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:12px;padding:8px 6px 8px 14px}
+.mark .t{flex:1}
+.x{border:0;background:none;min-width:44px;height:44px;border-radius:12px;font-size:15px;color:var(--mute);font-weight:600}
+.x:hover{background:var(--line)}
+textarea,select{width:100%;font:16px/1.4 Onest,sans-serif;border:2px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink)}
+textarea{resize:vertical;min-height:60px}
+select{min-height:44px;width:auto}
+.mbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;background:var(--acc);color:#fff;border:0;border-radius:16px;min-height:56px;font-weight:700;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+@media(min-width:900px){.mbar{display:none}}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+@media(max-width:899px){#zsheet{position:fixed;left:0;right:0;bottom:0;z-index:7;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.4);background:var(--bg);max-height:78vh;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}}
+section.s{padding:56px 0}
+section.s .wrap>header{display:flex;flex-direction:column;gap:8px;margin-bottom:24px;max-width:46em}
+.alt{background:var(--card)}
+.alt .box{background:var(--bg)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{border:0;background:var(--card);border-radius:18px;padding:16px;text-align:start;display:flex;flex-direction:column;gap:6px;min-height:96px}
+.alt .card{background:var(--bg)}
+.card:hover{outline:2px solid var(--acc2)}
+.card b{font-size:17px}
+.card small{color:var(--mute);font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--line);color:var(--ink);width:fit-content}
+.mapg{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:900px){.mapg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.mapfig{background:var(--stage);border-radius:24px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff}
+.pair{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px}
+.pair .fig{height:min(52vh,460px);max-width:none}
+.pair p{text-align:center;color:var(--soft);font-size:13px}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.legend div{width:120px;height:10px;border-radius:5px;background:linear-gradient(90deg,#45527a,#ffcf7a,#ff6b4a,#d92d5c)}
+.finding{font-family:Unbounded,sans-serif;font-size:clamp(22px,3vw,30px);line-height:1.2}
+.bars{display:flex;flex-direction:column;gap:4px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:10px;align-items:center;border:0;background:none;padding:6px 4px;border-radius:10px;text-align:start;min-height:44px}
+.bar:hover{background:var(--line)}
+.bar em{font-style:normal;text-align:end;color:var(--mute);font-variant-numeric:tabular-nums}
+.track{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.track div{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.demo{background:var(--acc2);color:#151a2b;border-radius:8px;padding:2px 8px;font-size:13px;font-weight:600}
+details{background:var(--card);border-radius:14px;padding:0 16px}
+details summary{cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:center;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";margin-inline-start:auto;font-size:22px;color:var(--mute)}
+details[open] summary::after{content:"−"}
+details>div{padding-bottom:16px}
+.faq{display:flex;flex-direction:column;gap:8px;max-width:820px}
+.hist{display:flex;flex-direction:column;gap:8px}
+.hist .mark{background:var(--bg)}
+.ad{border:2px dashed var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:4px}
+.ad small{color:var(--mute);font-size:13px}
+ul.l{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
+.ov{position:fixed;inset:0;background:rgba(8,12,24,.6);z-index:9;display:flex;justify-content:flex-end}
+.ov[hidden]{display:none}
+.drawer{background:var(--bg);color:var(--ink);width:min(560px,100%);height:100%;overflow:auto;padding:20px 20px 40px;display:flex;flex-direction:column;gap:16px}
+@media(max-width:600px){.ov{align-items:flex-end}.drawer{height:88vh;border-radius:22px 22px 0 0}}
+.player{position:fixed;inset:0;z-index:10;background:var(--stage);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20px 16px calc(24px + env(safe-area-inset-bottom));gap:16px}
+.player[hidden]{display:none}
+.player .top{width:100%;max-width:640px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.player h3{font-size:20px}
+.circle{width:min(60vw,280px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;position:relative}
+.circle .c{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,var(--acc2),var(--acc));transform:scale(.55);transition-property:transform;transition-timing-function:ease-in-out;opacity:.9}
+.circle b{position:relative;font-family:Unbounded,sans-serif;font-size:44px}
+.stxt{font-size:clamp(20px,3.5vw,28px);line-height:1.3;text-align:center;max-width:640px;min-height:3.9em;display:grid;place-items:center}
+.prog{width:100%;max-width:640px;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+.prog div{height:100%;background:var(--acc2);transition:width .3s}
+.pc{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.player .btn.ghost{color:#fff;border-color:rgba(255,255,255,.25)}
+.player .x{color:#fff}
+footer{background:var(--stage);color:var(--soft);font-size:14px;padding:32px 0 48px}
+footer .wrap{display:flex;flex-direction:column;gap:10px}
+footer b{color:#fff}
+.modal{position:fixed;inset:0;background:rgba(8,12,24,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:11}
+.modal[hidden]{display:none}
+.modal>div{background:var(--bg);color:var(--ink);border-radius:22px;padding:24px;max-width:520px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:12}
+.toast[hidden]{display:none}
+.toast button{border:0;background:none;color:var(--acc2);font-weight:700;min-height:40px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="hdr"><div class="wrap">
+  <a class="logo" href="#mark">Карта тела</a>
+  <nav class="menu" aria-label="Разделы">
+    <a href="#mark">Отметить</a><a href="#map">Моя карта</a><a href="#zones">Зоны</a><a href="#feel">Ощущения</a><a href="#ex">Упражнения</a><a href="#rhythm">Ритм</a><a href="#faq">Вопросы</a>
+  </nav>
+</div></div>
+
+<section class="tool" id="mark"><div class="wrap">
+  <div>
+    <div class="intro">
+      <h1>Где ты сейчас чувствуешь себя?</h1>
+      <p>Нажми на место на теле, выбери, что там происходит, и узнай, что это может значить. Со временем увидишь, где у тебя обычно живёт напряжение.</p>
+    </div>
+    <div class="stage">
+      <div class="ctl">
+        <div class="seg" id="side"><button data-v="front" aria-pressed="true">Спереди</button><button data-v="back" aria-pressed="false">Сзади</button></div>
+        <div class="seg sexsel"><button data-v="f" aria-pressed="true">Фигура 1</button><button data-v="m" aria-pressed="false">Фигура 2</button></div>
+      </div>
+      <div class="fig" id="fig"><p class="mute">Загружаю фигуру…</p></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="steps" aria-hidden="true"><span id="st1">1. Место</span><span id="st2">2. Ощущения</span><span id="st3">3. Сохранить</span></div>
+
+    <div id="pStart">
+      <p class="big">Нажми на тело там, где сейчас что-то чувствуется</p>
+      <p class="mute" style="margin-top:8px">Это может быть что угодно: напряжение, тепло, пустота, ком. Если ничего не понятно, начни с быстрого осмотра тела.</p>
+      <div class="row" style="margin-top:14px"><button class="btn ghost sm" data-play="scan">Быстрый осмотр тела, 2 мин</button></div>
+    </div>
+
+    <div id="zsheet" hidden>
+      <div class="sheet-h"><h3 id="zname"></h3><button class="x" id="zclose" aria-label="Закрыть">✕</button></div>
+      <p class="mute" id="zsub" style="font-size:14px"></p>
+      <p style="font-weight:600;margin-top:12px">Что ты здесь чувствуешь? Можно выбрать несколько.</p>
+      <div class="chips" id="sens" style="margin-top:8px"></div>
+      <div class="explain" id="sexp" style="margin-top:10px"></div>
+      <p style="font-weight:600;margin-top:12px">Насколько сильно?</p>
+      <div class="chips" id="lvl" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="zok" disabled>Готово</button><button class="link" id="zmore">Почему здесь может быть напряжение</button></div>
+    </div>
+
+    <div id="pDraft" class="box" hidden>
+      <h3>Твоя отметка</h3>
+      <div id="draft" style="display:flex;flex-direction:column;gap:8px"></div>
+      <p class="mute" style="font-size:14px">Можно добавить ещё места: просто нажми на тело.</p>
+      <textarea id="note" placeholder="Заметка, если хочется: что сейчас происходит"></textarea>
+      <button class="btn" id="save">Сохранить и узнать, что это значит</button>
+    </div>
+
+    <div id="pResult" hidden style="display:flex;flex-direction:column;gap:14px"></div>
+    <p class="mute" id="store" style="font-size:13px"></p>
+  </div>
+</div></section>
+
+<section class="s" id="map"><div class="wrap">
+  <header><h2>Моя карта</h2><p class="mute">Чем ярче место, тем чаще ты его отмечал(а). Нажми на зону, чтобы прочитать о ней.</p></header>
+  <div class="mapg">
+    <div class="mapfig">
+      <div class="pair"><div><div class="fig" id="mapF"></div><p>Спереди</p></div><div><div class="fig" id="mapB"></div><p>Сзади</p></div></div>
+      <div class="legend"><span>реже</span><div></div><span>чаще</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div><p class="finding" id="mtitle"></p><p class="mute" id="msub" style="margin-top:6px"></p></div>
+      <div class="chips" id="per"></div>
+      <div class="chips" id="fsens"></div>
+      <div class="box"><h3>Зоны по частоте</h3><div class="bars" id="bars"></div></div>
+      <details><summary>История отметок</summary><div class="hist" id="hist"></div></details>
+      <div class="ad"><small>Реклама</small><b>Место для партнёра</b><span class="mute" style="font-size:14px">Здесь может быть ваш блок: курс, практика, приложение.</span></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="s alt" id="zones"><div class="wrap">
+  <header><h2>Зоны тела</h2><p class="mute">Почему в разных местах тела копится напряжение, что помогает и когда идти к врачу.</p></header>
+  <div class="cards" id="zcards"></div>
+</div></section>
+
+<section class="s" id="feel"><div class="wrap">
+  <header><h2>Ощущения</h2><p class="mute">Что обычно стоит за каждым ощущением. Простыми словами.</p></header>
+  <div class="cards" id="scards"></div>
+</div></section>
+
+<section class="s alt" id="ex"><div class="wrap">
+  <header><h2>Упражнения</h2><p class="mute">Короткие, от 1 до 3 минут. Нажми "Начать", и сайт проведёт по шагам с таймером.</p></header>
+  <div class="row" style="margin-bottom:12px"><div class="chips" id="kf"></div></div>
+  <div class="row" style="margin-bottom:20px"><label for="zf" class="mute">Зона:</label><select id="zf"></select></div>
+  <div class="cards" id="excards"></div>
+  <div class="ad" style="margin-top:24px"><small>Реклама</small><b>Место для партнёра</b><span class="mute" style="font-size:14px">Сюда можно поставить свой курс, канал или консультацию.</span></div>
+</div></section>
+
+<section class="s" id="rhythm"><div class="wrap">
+  <header><h2>Ритм-разминка</h2><p class="mute">Плитки падают под музыку. Когда плитка касается линии, двигай нужной частью тела: на фигуре она подсветится. Классика, народные мелодии, свои ритмы или твой собственный трек.</p></header>
+  <div id="rhythmApp"></div>
+</div></section>
+
+<section class="s alt" id="faq"><div class="wrap">
+  <header><h2>Вопросы</h2></header>
+  <div class="faq" id="faql"></div>
+</div></section>
+
+<footer><div class="wrap">
+  <p><b>Это не медицинский сервис.</b> Сайт помогает замечать ощущения в теле. Он не ставит диагнозов, не даёт медицинских рекомендаций и не заменяет врача или психотерапевта. Пояснения рассказывают о частых связях, а не о причине именно у тебя. Если боль сильная, новая или не проходит, обратись к врачу. Давящая боль в груди, одышка, онемение половины тела, нарушение речи: сразу звони 112.</p>
+  <p>Силуэт тела: react-native-body-highlighter, © 2022 ELABBASSI Hicham, лицензия MIT.</p>
+  <p><button class="link" id="redisc" style="color:var(--acc2)">Показать предупреждение снова</button></p>
+</div></footer>
+
+<div class="ov" id="ov" hidden><div class="drawer" role="dialog" aria-modal="true" id="drawer"></div></div>
+
+<div class="player" id="player" hidden role="dialog" aria-modal="true" aria-labelledby="pt">
+  <div class="top"><h3 id="pt"></h3><button class="x" id="pclose" aria-label="Закрыть">✕</button></div>
+  <div class="circle"><div class="c" id="pc"></div><b id="ptime"></b></div>
+  <p class="stxt" id="ptext"></p>
+  <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:14px">
+    <div class="prog"><div id="pbar"></div></div>
+    <div class="pc"><button class="btn ghost" id="pprev">Назад</button><button class="btn" id="ppause">Пауза</button><button class="btn ghost" id="pnext">Дальше</button></div>
+  </div>
+</div>
+
+<div class="modal" id="disc" hidden><div role="dialog" aria-modal="true" aria-labelledby="dh">
+  <h2 id="dh" style="font-size:22px">Прежде чем начать</h2>
+  <p>Карта тела помогает замечать, где и как в теле отзываются твои дни. Это дневник наблюдений, а не медицина.</p>
+  <ul class="l">
+    <li>Сайт не ставит диагнозов и не даёт медицинских рекомендаций.</li>
+    <li>Пояснения рассказывают о частых связях. У тебя причина может быть другой, в том числе физической.</li>
+    <li>Упражнения простые и мягкие. Если что-то вызывает боль, остановись.</li>
+    <li>Сильная, новая или непроходящая боль: к врачу. Давящая боль в груди, одышка, онемение, нарушение речи: сразу 112.</li>
+  </ul>
+  <button class="btn" id="okdisc">Понятно, продолжить</button>
+</div></div>
+
+<button class="mbar" id="mbar" hidden></button>
+<div class="toast" id="toast" hidden><span id="tmsg"></span><button id="undo">Отменить</button></div>
+
+<script src="content.js"></script>
+<script src="rhythm.js" defer></script>
+<script>
+{
+const {KINDS,SENS,LVL,Z,EX,FAQ}=window.BM;
+const SK=Object.fromEntries(SENS.map(s=>[s.k,s]));
+const MAP={head:'head',hair:'head',neck:{front:'throat',back:'neck'},trapezius:'shoulders',deltoids:'shoulders',chest:'chest',abs:'belly',obliques:'belly',
+ 'upper-back':'upperback','lower-back':'lowerback',biceps:'arms',triceps:'arms',forearm:'arms',hands:'hands',gluteal:'pelvis',adductors:'pelvis',
+ quadriceps:'legs',hamstring:'legs',knees:'legs',tibialis:'legs',calves:'legs',ankles:'feet',feet:'feet'};
+const zoneOf=(slug,side)=>{const m=MAP[slug];return typeof m==='object'?m[side]:m};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('bm.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bm.'+k,JSON.stringify(v))}catch(e){}}};
+const exTime=e=>Math.max(1,Math.round(e.st.reduce((a,s)=>a+s[1],0)/60));
+
+const S={side:'front',sex:LS.get('sex','f'),zone:null,sel:[],lvl:2,draft:[],dots:[],result:null,per:30,fs:'tension',demo:false,kf:'all',zf:'all'};
+let BODY=null,checks=LS.get('checks',[]),db=null,uid=null,lastDel=null;
+
+// ---------- хранилище ----------
+const setStore=()=>{$('store').textContent=db?'Отметки сохраняются в твоём аккаунте. Их видишь только ты.':'Отметки сохраняются в этом браузере. Их видишь только ты.'};
+async function connect(){
+  try{const c=window.claude;if(!c?.use)return;
+    const [d,u]=await Promise.all([c.use('db'),c.use('user')]);if(!d||!u)return;
+    uid=await u.id();if(!uid)return;db=d;
+    const cl=db.collection('data/users/'+uid+'/lists/checks');
+    cl.onSnapshot(snap=>{
+      if(snap.metadata?.fromCache&&!snap.docs.length)return;
+      const remote=snap.docs.map(x=>x.data()),ids=new Set(remote.map(x=>x.id));
+      const local=LS.get('checks',[]).filter(x=>!ids.has(x.id));
+      local.forEach(x=>cl.doc(x.id).set(x).catch(()=>{}));
+      checks=remote.concat(local).sort((a,b)=>a.t-b.t);LS.set('checks',checks);setStore();renderMap();
+    },()=>{db=null;setStore()});
+  }catch(e){db=null;setStore()}
+}
+const col=()=>db.collection('data/users/'+uid+'/lists/checks');
+function persistAdd(c){checks.push(c);checks.sort((a,b)=>a.t-b.t);LS.set('checks',checks);if(db)col().doc(c.id).set(c).catch(()=>{})}
+function persistDel(id){checks=checks.filter(c=>c.id!==id);LS.set('checks',checks);if(db)col().doc(id).delete().catch(()=>{})}
+
+// ---------- фигура ----------
+let uidc=0;
+function figSVG(side,sex){
+  const b=BODY[sex][side],hasHead=b.p.some(x=>x[0]==='head'),u=++uidc;
+  const halo=b.p.filter(x=>x[0]==='head'||x[0]==='hair').flatMap(x=>x[1]).map(d=>`<path d="${d}"/>`).join('');
+  const paths=b.p.map(([slug,ds])=>{const z=zoneOf(slug,side);if(!z)return'';
+    if(slug==='hair'&&hasHead)return ds.map(d=>`<path class="hair" d="${d}"/>`).join('');
+    return ds.map(d=>slug==='head'&&side==='front'
+      ?`<path class="z" data-z="head" d="${d}" clip-path="url(#cT${u})"/><path class="z" data-z="jaw" d="${d}" clip-path="url(#cB${u})"/>`
+      :`<path class="z" data-z="${z}" d="${d}"/>`).join('')}).join('');
+  return `<svg viewBox="${b.vb}" role="img" aria-label="Силуэт тела, ${side==='front'?'спереди':'сзади'}"><defs><clipPath id="cT${u}"><rect/></clipPath><clipPath id="cB${u}"><rect/></clipPath></defs><g class="halo">${halo}</g><g>${paths}</g><path class="ol" d="${b.o}"/><g class="dots"></g></svg>`;
+}
+function mountFig(el,side){
+  el.innerHTML=figSVG(side,S.sex);
+  if(side==='front'){const h=el.querySelector('[data-z=head]');if(h){const bb=h.getBBox(),y=bb.y+bb.height*.62;
+    const [t,bt]=el.querySelectorAll('clipPath rect');
+    const set=(r,y0,hh)=>{r.setAttribute('x',bb.x-60);r.setAttribute('width',bb.width+120);r.setAttribute('y',y0);r.setAttribute('height',hh)};
+    set(t,bb.y-200,y-bb.y+200);set(bt,y,bb.height+200)}}
+}
+function drawAll(){if(!BODY)return;mountFig($('fig'),S.side);mountFig($('mapF'),'front');mountFig($('mapB'),'back');paintTool();renderMap()}
+function svgPt(e,el){const sv=el.querySelector('svg'),p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(sv.getScreenCTM().inverse())}
+function paintTool(){
+  const el=$('fig');el.querySelectorAll('path.z').forEach(p=>{const z=p.dataset.z;
+    const m=S.draft.find(x=>x.z===z);const cur=z===S.zone&&S.sel.length?S.sel[S.sel.length-1]:null;
+    p.style.fill=cur?SK[cur].c:m?SK[m.s[m.s.length-1]].c:'';
+    p.classList.toggle('sel',z===S.zone);p.setAttribute('aria-label',Z[z].n)});
+  const g=el.querySelector('.dots');if(!g)return;
+  const first=!checks.length&&!S.draft.length&&!S.zone&&!S.result;
+  g.innerHTML=S.dots.filter(d=>d.side===S.side&&d.sex===S.sex).map(d=>`<circle class="dot" cx="${d.x}" cy="${d.y}" r="14"/>`).join('');
+  el.querySelector('.tip')?.remove();
+  if(first){const ch=el.querySelector('[data-z=chest],[data-z=upperback]');if(ch){const bb=ch.getBBox();
+    g.innerHTML+=`<circle class="pulse" cx="${bb.x+bb.width/2}" cy="${bb.y+bb.height/2}" r="60"/>`;
+    el.insertAdjacentHTML('beforeend','<span class="tip">Нажми на любое место</span>')}}
+}
+
+// ---------- отметка ----------
+function steps(){const n=S.result?3:S.zone?2:S.draft.length?3:1;
+  ['st1','st2','st3'].forEach((id,i)=>{$(id).className=i+1===n?'on':i+1<n?'done':''})}
+function openZone(z,pt){
+  const ex=S.draft.find(x=>x.z===z);
+  S.zone=z;S.sel=ex?ex.s.slice():[];S.lvl=ex?ex.i:2;S.result=null;
+  S.dots=S.dots.filter(d=>S.draft.some(m=>m.z===d.z));
+  if(pt&&!ex)S.dots.push({x:pt.x,y:pt.y,side:S.side,sex:S.sex,z});
+  renderTool();
+  if(innerWidth>=900)$('zsheet').scrollIntoView({block:'nearest'});
+}
+function renderSheet(){
+  $('zsheet').hidden=!S.zone;if(!S.zone)return;
+  $('zname').textContent=Z[S.zone].n;$('zsub').textContent=Z[S.zone].s;
+  $('sens').innerHTML=SENS.map(s=>`<button class="chip" data-k="${s.k}" aria-pressed="${S.sel.includes(s.k)}"><i style="background:${s.c}"></i>${s.n}</button>`).join('');
+  $('sexp').innerHTML=S.sel.map(k=>`<div><b>${SK[k].n}.</b> ${SK[k].what} <button class="link" data-sinfo="${k}">Подробнее</button></div>`).join('');
+  $('lvl').innerHTML=LVL.map(l=>`<button class="chip" data-v="${l.v}" aria-pressed="${S.lvl===l.v}">${l.n}</button>`).join('');
+  $('zok').disabled=!S.sel.length;
+  $('zok').textContent=S.draft.some(x=>x.z===S.zone)?'Обновить':'Готово';
+}
+function renderDraft(){
+  $('pDraft').hidden=!S.draft.length||!!S.result;
+  $('draft').innerHTML=S.draft.map((m,i)=>`<div class="mark"><span class="t"><b>${Z[m.z].n}</b>: ${m.s.map(k=>SK[k].n.toLowerCase()).join(', ')} <span class="mute">(${LVL[m.i-1].n.toLowerCase()})</span></span><button class="x" data-edit="${m.z}">Изменить</button><button class="x" data-rm="${i}" aria-label="Убрать">✕</button></div>`).join('');
+}
+function renderTool(){
+  $('pStart').hidden=!!(S.zone||S.draft.length||S.result);
+  renderSheet();renderDraft();
+  $('pResult').hidden=!S.result;if(S.result)renderResult();
+  document.querySelectorAll('#side button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.side));
+  document.querySelectorAll('.sexsel button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.sex));
+  $('mbar').hidden=!S.draft.length||!!S.zone||!!S.result;
+  $('mbar').textContent=`Отмечено мест: ${S.draft.length}. Дальше ↓`;
+  steps();paintTool();
+}
+function recommend(marks){
+  const out=[],seen=new Set();
+  for(const m of marks){const kinds=[...new Set(m.s.flatMap(k=>SK[k].kinds))];
+    const c=EX.filter(e=>e.z.includes(m.z)&&kinds.includes(e.k)).concat(EX.filter(e=>e.z.includes(m.z)));
+    for(const e of c){if(!seen.has(e.id)){seen.add(e.id);out.push(e);break}}}
+  for(const m of marks)for(const e of EX.filter(e=>e.z.includes(m.z))){if(out.length>=4)break;if(!seen.has(e.id)){seen.add(e.id);out.push(e)}}
+  return out.slice(0,4);
+}
+const exCard=e=>`<button class="card" data-play="${e.id}"><span class="tag">${KINDS[e.k].n} · ${exTime(e)} мин</span><b>${e.n}</b><small>${e.why}</small><span style="color:var(--acc);font-weight:700">Начать ▶</span></button>`;
+function renderResult(){
+  const r=S.result;
+  $('pResult').innerHTML=`<p class="big">Что это может значить</p>
+  <p class="mute">Это частые связи, а не диагноз. Прочитай и проверь, откликается ли. Нажми на ощущение, чтобы раскрыть.</p>
+  ${r.marks.map(m=>`<div class="box"><div class="sheet-h"><h3>${Z[m.z].n}</h3><span class="tag">${LVL[m.i-1].n}</span></div>
+    ${m.s.map(k=>`<details style="background:var(--bg)"><summary><span class="dotc" style="background:${SK[k].c};margin-inline-end:8px"></span>${SK[k].n}</summary><div><p>${SK[k].what}</p><p style="margin-top:8px;font-weight:600">Часто бывает, когда:</p><ul class="l">${SK[k].may.map(x=>`<li>${x}</li>`).join('')}</ul><p style="margin-top:8px"><b>Что попробовать:</b> ${SK[k].tip}</p></div></details>`).join('')}
+    <p><b>Про эту зону:</b> ${Z[m.z].emo[0]} ${Z[m.z].body[0]}</p>
+    <button class="link" data-zinfo="${m.z}">Подробнее про зону "${Z[m.z].n.toLowerCase()}"</button></div>`).join('')}
+  <p class="big" style="font-size:19px">Попробуй сейчас</p>
+  <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${recommend(r.marks).map(exCard).join('')}</div>
+  <div class="row"><button class="btn ghost" id="again">Отметить ещё раз</button><a class="btn ghost" href="#map">Моя карта</a></div>`;
+}
+
+// ---------- карта ----------
+function demo(){const r=[],now=Date.now();let s=7;const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+ const w=[['shoulders','tight',.7],['jaw','tight',.5],['chest','heavy',.35],['belly','lump',.3],['neck','ache',.4],['throat','lump',.2],['feet','empty',.25],['hands','cold',.15],['upperback','heavy',.3],['belly','warm',.15],['chest','light',.1],['lowerback','ache',.2]];
+ for(let i=0;i<34;i++){const m=w.filter(x=>rnd()<x[2]).map(x=>({z:x[0],s:[x[1]],i:1+Math.floor(rnd()*3)}));if(m.length)r.push({id:'d'+i,t:now-i*21*36e5,marks:m})}return r}
+const mS=m=>Array.isArray(m.s)?m.s:[m.s]; // в первой версии в отметке было одно ощущение
+function stats(){
+  const list=S.demo?demo():checks,from=S.per?Date.now()-S.per*864e5:0,cs=list.filter(c=>c.t>=from);
+  const z={},top={};Object.keys(Z).forEach(k=>{z[k]=0;top[k]={}});
+  const ok=k=>S.fs==='all'||(S.fs==='tension'?SK[k]?.t:k===S.fs);
+  cs.forEach(c=>{const seen=new Set();c.marks.forEach(m=>{if(!Z[m.z])return;mS(m).filter(ok).forEach(k=>{seen.add(m.z);top[m.z][k]=(top[m.z][k]||0)+1})});seen.forEach(k=>z[k]++)});
+  return {n:cs.length,z,top,max:Math.max(0,...Object.values(z))};
+}
+function heat(v){const st=[[69,82,122],[255,207,122],[255,107,74],[217,45,92]];if(v<=0)return'';
+  const x=Math.min(1,v)*3,i=Math.min(2,Math.floor(x)),f=x-i,a=st[i],b=st[i+1];return `rgb(${a.map((c,j)=>Math.round(c+(b[j]-c)*f)).join(',')})`}
+function renderMap(){
+  const st=stats();
+  ['mapF','mapB'].forEach(id=>$(id).querySelectorAll('path.z').forEach(p=>{p.style.fill=st.max?heat(st.z[p.dataset.z]/st.max):'';p.setAttribute('aria-label',Z[p.dataset.z].n)}));
+  $('per').innerHTML=[[7,'7 дней'],[30,'30 дней'],[0,'Всё время']].map(([v,n])=>`<button class="chip" data-v="${v}" aria-pressed="${S.per===v}">${n}</button>`).join('')
+    +(checks.length?'':`<button class="chip" data-demo="1" aria-pressed="${S.demo}">Показать пример</button>`);
+  $('fsens').innerHTML=[{k:'tension',n:'Напряжение'},{k:'all',n:'Все ощущения'},...SENS].map(s=>`<button class="chip" data-k="${s.k}" aria-pressed="${S.fs===s.k}">${s.c?`<i style="background:${s.c}"></i>`:''}${s.n}</button>`).join('');
+  const rows=Object.keys(Z).map(k=>[k,st.z[k]]).filter(r=>r[1]).sort((a,b)=>b[1]-a[1]);
+  if(!st.n){$('mtitle').textContent='Карта появится после первых отметок';$('msub').textContent='Отмечай ощущения 1–3 раза в день. Через пару недель станет видно, куда обычно уходит напряжение.'}
+  else if(rows.length){const [k,v]=rows[0],t=Object.entries(st.top[k]).sort((a,b)=>b[1]-a[1])[0];
+    $('mtitle').textContent=`${S.fs==='tension'?'Напряжение чаще всего живёт здесь':'Чаще всего здесь'}: ${Z[k].n.toLowerCase()}`;
+    $('msub').textContent=`В ${Math.round(v/st.n*100)}% отметок, обычно как "${SK[t[0]].n.toLowerCase()}". Всего отметок за период: ${st.n}.`}
+  else{$('mtitle').textContent='С этим фильтром пока пусто';$('msub').textContent=`За период ${st.n} отметок, но такого ощущения в них нет.`}
+  if(S.demo)$('msub').insertAdjacentHTML('afterbegin','<span class="demo">Пример, не твои данные</span> ');
+  $('bars').innerHTML=rows.length?rows.map(([k,v])=>`<button class="bar" data-zinfo="${k}"><b>${Z[k].n}</b><div class="track"><div style="width:${v/st.n*100}%"></div></div><em>${Math.round(v/st.n*100)}%</em></button>`).join(''):'<p class="mute">Здесь будет список зон.</p>';
+  const fmt=new Intl.DateTimeFormat('ru',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+  $('hist').innerHTML=checks.length?checks.slice().reverse().map(c=>`<div class="mark"><span class="t"><span class="mute" style="font-size:14px;display:block">${fmt.format(c.t)}</span>${c.marks.map(m=>`${esc(Z[m.z]?.n||m.z)}: ${mS(m).map(k=>esc((SK[k]?.n||k).toLowerCase())).join(', ')}`).join(' · ')}${c.note?`<br><span class="mute" style="font-size:14px">${esc(c.note)}</span>`:''}</span><button class="x" data-del="${esc(c.id)}" aria-label="Удалить">✕</button></div>`).join(''):'<p class="mute">Отметок пока нет.</p>';
+}
+
+// ---------- справочник ----------
+function renderLib(){
+  $('zcards').innerHTML=Object.entries(Z).map(([k,z])=>`<button class="card" data-zinfo="${k}"><b>${z.n}</b><small>${z.s}</small><small>${z.emo[0]}</small></button>`).join('');
+  $('scards').innerHTML=SENS.map(s=>`<button class="card" data-sinfo="${s.k}"><b><span class="dotc" style="background:${s.c};margin-inline-end:8px"></span>${s.n}</b><small>${s.what}</small></button>`).join('');
+  $('faql').innerHTML=FAQ.map(([q,a])=>`<details><summary>${q}</summary><div><p>${a}</p></div></details>`).join('');
+  $('zf').innerHTML='<option value="all">Все</option>'+Object.entries(Z).map(([k,z])=>`<option value="${k}">${z.n}</option>`).join('');
+  renderEx();
+}
+function renderEx(){
+  $('kf').innerHTML=[['all','Все']].concat(Object.entries(KINDS).map(([k,v])=>[k,v.n])).map(([k,n])=>`<button class="chip" data-k="${k}" aria-pressed="${S.kf===k}">${n}</button>`).join('');
+  const l=EX.filter(e=>(S.kf==='all'||e.k===S.kf)&&(S.zf==='all'||e.z.includes(S.zf)));
+  $('excards').innerHTML=l.length?l.map(exCard).join(''):'<p class="mute">Ничего не нашлось. Попробуй другой фильтр.</p>';
+}
+function drawer(html){$('drawer').innerHTML=`<div class="sheet-h"><span></span><button class="x" data-close aria-label="Закрыть">✕</button></div>`+html;$('ov').hidden=false;$('drawer').scrollTop=0;$('drawer').querySelector('[data-close]').focus()}
+function zoneInfo(k){const z=Z[k],ex=EX.filter(e=>e.z.includes(k));
+  drawer(`<h2 style="font-size:28px">${z.n}</h2><p class="mute">${z.s}</p>
+  <div class="box"><h3>Со стороны чувств</h3><ul class="l">${z.emo.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <div class="box"><h3>Со стороны тела</h3><ul class="l">${z.body.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <h3>Что помогает</h3><div class="cards" style="grid-template-columns:minmax(0,1fr)">${ex.map(exCard).join('')}</div>
+  <p style="border-inline-start:4px solid var(--acc);padding-inline-start:12px"><b>Когда к врачу:</b> ${z.doc}</p>`)}
+function sensInfo(k){const s=SK[k],ex=EX.filter(e=>s.kinds.includes(e.k)).slice(0,5);
+  drawer(`<h2 style="font-size:28px"><span class="dotc" style="background:${s.c};width:18px;height:18px;margin-inline-end:10px"></span>${s.n}</h2>
+  <p style="font-size:18px">${s.what}</p>
+  <div class="box"><h3>Часто бывает, когда</h3><ul class="l">${s.may.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <div class="box"><h3>Что попробовать</h3><p>${s.tip}</p></div>
+  <h3>Упражнения</h3><div class="cards" style="grid-template-columns:minmax(0,1fr)">${ex.map(exCard).join('')}</div>`)}
+
+// ---------- плеер упражнений ----------
+const P={e:null,i:0,left:0,t:null,pause:false};
+function play(id){const e=EX.find(x=>x.id===id);if(!e)return;$('ov').hidden=true;$('toast').hidden=true;P.e=e;P.i=0;$('pt').textContent=e.n;$('player').hidden=false;step();$('ppause').focus()}
+function step(){const s=P.e.st[P.i];P.left=s[1];$('ptext').textContent=s[0];$('ptime').textContent=P.left;
+  $('pbar').style.width=(P.i/P.e.st.length*100)+'%';
+  const c=$('pc');c.style.transitionDuration=s[1]+'s';
+  if(s[2]!=='hold')c.style.transform=s[2]==='in'?'scale(1)':s[2]==='out'?'scale(.55)':'scale(.75)';
+  $('ppause').textContent='Пауза';P.pause=false;
+  clearInterval(P.t);P.t=setInterval(tick,1000)}
+function tick(){if(P.pause)return;P.left--;$('ptime').textContent=Math.max(0,P.left);if(P.left<=0)next()}
+function next(){if(P.i<P.e.st.length-1){P.i++;step()}else done()}
+function done(){clearInterval(P.t);$('pbar').style.width='100%';$('ptext').textContent='Готово. Как ты сейчас? Можно отметить на карте.';$('ptime').textContent='✓';$('pc').style.transitionDuration='1s';$('pc').style.transform='scale(.75)'}
+function closeP(){clearInterval(P.t);$('player').hidden=true}
+$('pnext').onclick=next;$('pprev').onclick=()=>{if(P.i>0){P.i--;step()}};
+$('ppause').onclick=()=>{P.pause=!P.pause;$('ppause').textContent=P.pause?'Продолжить':'Пауза'};
+$('pclose').onclick=closeP;
+
+// ---------- события ----------
+function toast(msg,undo){$('tmsg').textContent=msg;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000)}
+$('side').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.side=v;mountFig($('fig'),v);renderTool()}};
+document.querySelector('.sexsel').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){S.sex=v;LS.set('sex',v);S.dots=[];drawAll();renderTool()}};
+$('fig').addEventListener('click',e=>{const p=e.target.closest('path.z');if(p)openZone(p.dataset.z,svgPt(e,$('fig')))});
+['mapF','mapB'].forEach(id=>$(id).addEventListener('click',e=>{const p=e.target.closest('path.z');if(p)zoneInfo(p.dataset.z)}));
+$('sens').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;S.sel=S.sel.includes(k)?S.sel.filter(x=>x!==k):[...S.sel,k];renderSheet();paintTool()};
+$('lvl').onclick=e=>{const v=+e.target.closest('button')?.dataset.v;if(v){S.lvl=v;renderSheet()}};
+$('zok').onclick=()=>{if(!S.sel.length)return;const m={z:S.zone,s:S.sel.slice(),i:S.lvl};const i=S.draft.findIndex(x=>x.z===S.zone);
+  if(i>=0)S.draft[i]=m;else S.draft.push(m);S.zone=null;S.sel=[];renderTool()};
+$('zclose').onclick=()=>{S.dots=S.dots.filter(d=>S.draft.some(m=>m.z===d.z));S.zone=null;renderTool()};
+$('mbar').onclick=()=>$('pDraft').scrollIntoView({block:'center'});
+$('zmore').onclick=()=>zoneInfo(S.zone);
+$('draft').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.edit)openZone(b.dataset.edit);
+  if(b.dataset.rm!=null){const m=S.draft.splice(+b.dataset.rm,1)[0];S.dots=S.dots.filter(d=>d.z!==m.z);renderTool()}};
+$('save').onclick=()=>{if(!S.draft.length)return;
+  const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:Date.now(),marks:S.draft.slice(),note:$('note').value.trim().slice(0,1000)};
+  persistAdd(c);S.result=c;S.draft=[];S.dots=[];S.zone=null;$('note').value='';renderTool();renderMap();$('panel').scrollIntoView({block:'start'});toast('Отметка сохранена')};
+$('per').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.demo)S.demo=!S.demo;else S.per=+b.dataset.v;renderMap()};
+$('fsens').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k){S.fs=k;renderMap()}};
+$('kf').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k){S.kf=k;renderEx()}};
+$('zf').onchange=e=>{S.zf=e.target.value;renderEx()};
+$('hist').onclick=e=>{const id=e.target.closest('[data-del]')?.dataset.del;if(!id)return;lastDel=checks.find(c=>c.id===id);persistDel(id);renderMap();toast('Отметка удалена',1)};
+$('undo').onclick=()=>{if(lastDel){persistAdd(lastDel);lastDel=null;renderMap()}$('toast').hidden=true};
+$('ov').onclick=e=>{if(e.target===$('ov')||e.target.closest('[data-close]'))$('ov').hidden=true};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-play],[data-zinfo],[data-sinfo],#again');if(!t)return;
+  if(t.id==='again'){S.result=null;renderTool();return}
+  if(t.dataset.play)play(t.dataset.play);else if(t.dataset.zinfo)zoneInfo(t.dataset.zinfo);else if(t.dataset.sinfo)sensInfo(t.dataset.sinfo)});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('player').hidden)closeP();else if(!$('ov').hidden)$('ov').hidden=true});
+const showDisc=()=>{$('disc').hidden=false;$('okdisc').focus()};
+$('okdisc').onclick=()=>{LS.set('disc',1);$('disc').hidden=true};
+$('redisc').onclick=showDisc;
+
+// ---------- старт ----------
+const hot=window.claude?.hot;
+const start=d=>{if(Array.isArray(d?.draft))S.draft=d.draft;if(d?.note)$('note').value=d.note;renderTool()};
+hot?.snapshot?.(()=>({draft:S.draft,note:$('note').value}));
+setStore();renderLib();renderMap();
+if(!LS.get('disc',0))showDisc();
+hot?.ready?hot.ready(start):start(hot?.data??{});
+fetch('body.json').then(r=>r.json()).then(j=>{BODY=j;drawAll();renderTool()}).catch(()=>{$('fig').innerHTML='<p class="mute">Не удалось загрузить фигуру. Обнови страницу.</p>'});
+connect();
+}
+</script>
+</body>
+</html>
