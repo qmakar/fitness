@@ -519,7 +519,8 @@ function arrive() {
 }
 function tick(now) {
   if (!PL) return;
-  const dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
+  let dt = Math.min(0.1, (now - PL.last) / 1000); PL.last = now;
+  if (PL.rec) { PL.dtAvg = PL.dtAvg ? PL.dtAvg * 0.9 + dt * 0.1 : dt; dt = PL.dtAvg; }  // при записи шаг ровный: подтормаживание не даёт рывка
   if (!PL.paused && PL.phase === 'move' && PL.pm.getSource('trip-leg-0')) {
     const l = PL.legs[PL.leg];
     PL.clock += dt;
@@ -546,6 +547,7 @@ function tick(now) {
     }
   }
   if (PL.markers.length) clampLabels();
+  if (PL.rec) PL.pm.triggerRepaint();  // при записи карта перерисовывается каждый кадр, даже когда стоит
   PL.raf = requestAnimationFrame(tick);
 }
 function stopPlay() {
@@ -565,9 +567,11 @@ function pickMime() {
 function startRec() {
   const mime = pickMime(), src = PL.pm.getCanvas();
   if (!mime || !src.captureStream) return toast('Этот браузер не умеет записывать видео');
-  const sc = Math.min(1, 1080 / src.width), cv = document.createElement('canvas');
+  const sc = Math.min(1, 900 / src.width), cv = document.createElement('canvas');
   cv.width = Math.round(src.width * sc / 2) * 2; cv.height = Math.round(src.height * sc / 2) * 2;
-  const stream = cv.captureStream(30), chunks = [];
+  let stream = cv.captureStream(0);  // кадр в видео — ровно когда он нарисован (requestFrame), а не по своему таймеру
+  if (typeof stream.getVideoTracks()[0]?.requestFrame !== 'function') stream = cv.captureStream(30);  // браузер не умеет — по таймеру
+  const chunks = [];
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.onstop = () => {
@@ -575,7 +579,7 @@ function startRec() {
     const blob = new Blob(chunks, { type: mime.split(';')[0] });
     shareFile(blob, `${(PL?.t.name || 'маршрут').replace(/[^\p{L}\p{N} _-]/gu, '')}.${mime.includes('mp4') ? 'mp4' : 'webm'}`);
   };
-  PL.rec = { rec, cv, g: cv.getContext('2d'), sc };
+  PL.rec = { rec, cv, g: cv.getContext('2d'), sc, track: stream.getVideoTracks()[0] };
   PL.pm.on('render', drawRecFrame);
   $('#plRec').textContent = '⏺'; $('#plRec').classList.add('recording');
   toast('🎬 Запись — до конца маршрута');
@@ -621,6 +625,7 @@ function drawRecFrame() {
   const st = PL.t.stops, cap = PL.phase === 'end' ? `🏁 ${fmtKm(tripKm(PL.t))}` : `${MODES[l.mode].e} ${st[PL.leg].n} → ${st[PL.leg + 1].n}`;
   g.font = '600 15px -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText(cap, 20, 82);
   g.restore();
+  R.track?.requestFrame?.();
 }
 
 /* поправка маршрута по Иордании: сначала Мадаба, потом гора Нево */
