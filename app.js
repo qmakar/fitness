@@ -1662,7 +1662,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.12.1';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2293,7 +2293,7 @@ function importWorkbook(wb) {
   if (wsM) importMeasures(wsM, st);
   const wsG = findSheet(wb, /^цел/i);
   if (wsG) importGoals(wsG, st);
-  fixVideos(st); st.vfix1 = 7; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; for (const ex of Object.values(st.exercises || {})) if (/гравитрон|подтягиван/i.test(ex.name || '')) ex.mode = 'assist'; st.afix1 = 1; fixTargets(st); st.tfix1 = 1;
+  fixVideos(st); st.vfix1 = 8; for (const ex of Object.values(st.exercises || {})) if (barDefault(ex)) ex.bar = 20; st.bfix1 = 1; for (const ex of Object.values(st.exercises || {})) if (/гравитрон|подтягиван/i.test(ex.name || '')) ex.mode = 'assist'; st.afix1 = 1; fixTargets(st); st.tfix1 = 1;
   if (!st.workouts.length && !Object.keys(st.diary).length) throw new Error('Не нашёл в файле листы «Тренировки» или «Дневник».');
   return st;
 }
@@ -2651,7 +2651,7 @@ function fixVideos(st) {
   return ch;
 }
 /* ================= boot ================= */
-if ((S.vfix1 || 0) < 7) { fixVideos(S); S.vfix1 = 7; save(); }
+if ((S.vfix1 || 0) < 8) { fixVideos(S); S.vfix1 = 8; save(); }
 if (!S.ifix1) { // новая картинка для отведения руки с манжетой (раньше была закреплена старая)
   for (const ex of Object.values(S.exercises)) if (ex.img === 'Standing_Low-Pulley_Deltoid_Raise' && /манжет|в кроссовере с манжетой/i.test(ex.name || '')) ex.img = '';
   S.ifix1 = 1; save();
