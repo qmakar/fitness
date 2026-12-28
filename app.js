@@ -1662,7 +1662,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.12.1';
+const APP_VERSION = '1.12.2';
 
 /* ================= actions ================= */
 const ACT = {};
@@ -2673,6 +2673,10 @@ if (!S.cfix1) { // ролик для пресса → подъём ног в у�
 if (!S.afix1) { // гравитрон: брусья и подтягивания — противовес
   for (const ex of Object.values(S.exercises)) if (/гравитрон|подтягиван/i.test(ex.name || '') && ex.mode !== 'assist') ex.mode = 'assist';
   S.afix1 = 1; save();
+}
+if (!S.ifix2) { // новая картинка для диагонального разгибания (раньше закреплялась старая)
+  for (const ex of Object.values(S.exercises)) if (ex.img === 'Cable_One_Arm_Tricep_Extension' && /диагональное разгибание|трицепс стоя одной/i.test(ex.name || '')) ex.img = '';
+  S.ifix2 = 1; save();
 }
 if (!S.wfix1) { repairMissingWeights(); S.wfix1 = 1; save(); }
 if (!S.tfix1) { fixTargets(S); S.tfix1 = 1; save(); }
