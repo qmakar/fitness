@@ -1662,7 +1662,7 @@ SCREENS.settings = () => {
   <p class="tiny faint" style="text-align:center">Версия ${APP_VERSION}. Рисунки упражнений — Everkinetic (CC BY-SA 4.0), фото — free-exercise-db (общественное достояние).</p>`;
   return { title: 'Настройки', body: h };
 };
-const APP_VERSION = '1.12.2';
+const APP_VERSION = '1.12.3';
 
 /* ================= actions ================= */
 const ACT = {};
